@@ -564,43 +564,10 @@ TOP_K        = 4     # number of doc chunks retrieved per query
 STREAM       = True  # stream tokens as they arrive
 ```
 
-**What to expect:**
+**Example Image:**
 
-```
-Loading embedding model and RAG index... ready.
+![Screenshot](unity_example.png)
 
-Unity 6 Assistant - RAG + Fine-tuned Mistral 7B
-Type 'quit' to exit.
-
-You: Write a Unity 6 player controller using the new Input System
-
-------------------------------------------------------------
-using UnityEngine;
-using UnityEngine.InputSystem;
-
-[RequireComponent(typeof(Rigidbody))]
-public class PlayerController : MonoBehaviour
-{
-    [SerializeField] float _moveSpeed = 5f;
-    [SerializeField] float _jumpForce = 7f;
-
-    Rigidbody _rb;
-    InputAction _moveAction;
-    InputAction _jumpAction;
-
-    void Awake()
-    {
-        _rb = GetComponent<Rigidbody>();
-        ...
-    }
-}
-
-## Why this is optimized
-- Rigidbody.linearVelocity replaces the deprecated .velocity property in Unity 6
-- InputAction cached in Awake() avoids per-frame GetComponent overhead
-- [RequireComponent] guarantees Rigidbody exists at edit time
-------------------------------------------------------------
-```
 
 ---
 
