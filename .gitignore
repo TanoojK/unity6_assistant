@@ -1,0 +1,25 @@
+# Python Cache
+__pycache__/
+*.pyc
+
+# Virtual Environment
+venv/
+unity_venv/
+
+# Large files 
+*.gguf
+*.safetensors
+
+# Large directories
+unity_rag_db/
+checkpoints/
+raw_scripts/
+dataset/
+unity_test/
+
+# Environment variables
+.env
+
+# IDE preferences
+.vscode/
+.idea/
