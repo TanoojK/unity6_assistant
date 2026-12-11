@@ -10,7 +10,7 @@ except ImportError:
     sys.exit(1)
 
 #  Config 
-PAIRS_FILE   = "unity6_pairs.jsonl"
+PAIRS_FILE   = "./dataset/unity6_pairs.jsonl"
 MODEL_ID     = "mistralai/Mistral-7B-Instruct-v0.3"
 MAX_TOKENS   = 4096
 SHOW_LONGEST = 5     # print the N longest pairs for inspection

@@ -1,25 +1,32 @@
-# Python Cache
+# Python
 __pycache__/
 *.pyc
 
-# Virtual Environment
+# Environments
 venv/
+.venv/
 unity_venv/
+.env
 
-# Large files 
+# Large files
 *.gguf
 *.safetensors
+models/
+Modelfile
 
 # Large directories
 unity_rag_db/
+unity_docs_local/
 checkpoints/
+training_checkpoints/
 raw_scripts/
-dataset/
 unity_test/
 
-# Environment variables
-.env
+# Dataset and generated outputs
+dataset/
+unity6_pairs.jsonl
+mistral_finetune.jsonl
 
-# IDE preferences
+# Editors
 .vscode/
 .idea/

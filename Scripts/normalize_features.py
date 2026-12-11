@@ -93,7 +93,6 @@ def normalize(feature: str) -> str:
     """Return canonical name for a feature string."""
     return FEATURE_MAP.get(feature.lower().strip(), feature.strip())
 
-
 def normalize_pair(pair: dict) -> dict:
     """Normalize features list inside a single pair dict."""
     if "features" not in pair:
@@ -107,7 +106,7 @@ def normalize_pair(pair: dict) -> dict:
 
 
 def main():
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("unity6_pairs.jsonl")
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("./dataset/unity6_pairs.jsonl")
 
     if not path.exists():
         print(f"ERROR: {path} not found.")

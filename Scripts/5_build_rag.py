@@ -1,9 +1,3 @@
-
-#   1. Download docs from:
-#      https://docs.unity3d.com/6000.3/Documentation/Manual/OfflineDocumentation.html
-#   2. Unzip the downloaded file and place the resulting folder as-is in the same directory as this script, renaming it to "unity_docs_local"
-#      Result: unity_docs_local\Manual\ and unity_docs_local\ScriptReference\
-
 import time
 from pathlib import Path
 from bs4 import BeautifulSoup
@@ -17,22 +11,20 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import Chroma
 
 # Config 
-LOCAL_DOCS_DIR = "./unity_docs_local"   # unzipped offline docs go here
+LOCAL_DOCS_DIR = "./unity_docs_local"   
 CHROMA_DIR     = "./unity_rag_db"
 EMBED_MODEL    = "BAAI/bge-small-en-v1.5"
 CHUNK_SIZE     = 1000
 CHUNK_OVERLAP  = 100
-SCRAPE_YOUTUBE = True                   # set False to skip transcripts
-BATCH_SIZE     = 500                    # chunks per ChromaDB batch insert
+SCRAPE_YOUTUBE = True                  
+BATCH_SIZE     = 500  
 
-# Pages to skip— boilerplate, redirect pages, or too generic to be useful
 SKIP_KEYWORDS = [
     "UnityManual", "docdata", "StaticFiles", "Images",
     "uploads", "VideoPlayer", "StyleSheets",
     "search", "Search", "404", "index",
 ]
 
-# Only index these high-value ScriptReference pages (avoids 10k+ API stubs)
 SCRIPTREF_ALLOWLIST = [
     # Physics
     "Rigidbody", "Physics", "Collider", "RaycastCommand", "CharacterController",
@@ -62,7 +54,6 @@ SCRIPTREF_ALLOWLIST = [
     "Time", "Debug", "Application", "Screen", "Resources",
 ]
 
-# YouTube tutorials (optional)
 YOUTUBE_VIDEOS = {
     "ZnMNOqADg5E": "Unity Animator Controller tutorial",
     "vApG8aYD5aI": "Unity Blend Trees explained",
@@ -73,8 +64,6 @@ YOUTUBE_VIDEOS = {
     "Xtm04ORRPBY": "Unity Timeline tutorial",
 }
 
-
-# html parsing
 
 def parse_html(path: Path) -> str | None:
     """Extract clean text from a Unity 6.3 offline doc HTML file."""
@@ -124,9 +113,6 @@ def in_allowlist(path: Path) -> bool:
             return True
     return False
 
-
-# Load Documents
-
 def load_documents():
     docs_dir = Path(LOCAL_DOCS_DIR)
     if not docs_dir.exists():
@@ -141,7 +127,6 @@ def load_documents():
     )
     docs = []
 
-    # 1. Manual/ — all pages 
     manual_dir = docs_dir / "Manual"
     if manual_dir.exists():
         pages = [p for p in manual_dir.rglob("*.html") if not should_skip(p)]
@@ -163,7 +148,6 @@ def load_documents():
     else:
         print(f"WARNING: Manual/ folder not found in {LOCAL_DOCS_DIR}")
 
-    # 2. ScriptReference/ — allowlisted pages only
     scriptref_dir = docs_dir / "ScriptReference"
     if scriptref_dir.exists():
         all_pages   = list(scriptref_dir.rglob("*.html"))
@@ -188,7 +172,6 @@ def load_documents():
     else:
         print(f"WARNING: ScriptReference/ folder not found in {LOCAL_DOCS_DIR}")
 
-    # 3. YouTube transcripts (optional) 
     if SCRAPE_YOUTUBE:
         print(f"\nFetching YouTube transcripts...")
         yt_chunks = fetch_transcripts(splitter)
@@ -196,9 +179,6 @@ def load_documents():
         print(f"  {len(yt_chunks)} transcript chunks added")
 
     return docs
-
-
-# YOUTUBE TRANSCRIPTS
 
 
 def fetch_transcripts(splitter):
@@ -211,7 +191,6 @@ def fetch_transcripts(splitter):
 
     for video_id, title in YOUTUBE_VIDEOS.items():
         try:
-            # Works with both old and new versions of the library
             api = YouTubeTranscriptApi()
             transcript = api.fetch(video_id)
             full_text = " ".join([t.text for t in transcript])
@@ -223,7 +202,6 @@ def fetch_transcripts(splitter):
                 })
             print(f"  OK  {title}")
         except Exception:
-            # Fallback for older library versions
             try:
                 data = YouTubeTranscriptApi.get_transcript(video_id)
                 full_text = " ".join([t["text"] for t in data])
@@ -239,9 +217,6 @@ def fetch_transcripts(splitter):
         time.sleep(0.5)
     return chunks
 
-# Build the index
-
-
 def build_index(docs):
     print(f"\nLoading embedding model: {EMBED_MODEL}...")
     embeddings = HuggingFaceEmbeddings(
@@ -252,7 +227,6 @@ def build_index(docs):
 
     print(f"Embedding {len(docs)} chunks into ChromaDB in batches of {BATCH_SIZE}...")
 
-    # Batch inserts prevent memory spikes on large doc sets
     vectordb = None
     for i in range(0, len(docs), BATCH_SIZE):
         batch    = docs[i : i + BATCH_SIZE]
@@ -277,11 +251,8 @@ def build_index(docs):
     print(f"\nRAG index built → {CHROMA_DIR}/  ({size_mb:.0f} MB, {len(docs)} chunks)")
     return vectordb
 
-
-# Retrieval test
-
 def test_retrieval(vectordb):
-    print("\n── Retrieval test ──────────────────────────────────────────")
+    print("\n Retrieval test ")
     queries = [
         "Rigidbody linearVelocity Unity 6",
         "Awaitable async coroutine replacement",
@@ -298,15 +269,15 @@ def test_retrieval(vectordb):
             src = r.metadata["source"]
             print(f"    → {src}")
             print(f"      {r.page_content[:120].strip()}...")
-        # Flag if results look off-topic
+
         sources = " ".join(r.metadata["source"] for r in results)
         if "ProBuilder" in sources and "blend" in q.lower():
             print("  ⚠  WARNING: retrieval looks wrong for this query")
             all_ok = False
     if all_ok:
-        print("\n✅ All retrieval results look on-topic.")
+        print("\n All retrieval results look on-topic.")
     else:
-        print("\n⚠  Some results look off — consider rebuilding with a larger chunk size.")
+        print("\n⚠Some results look off — consider rebuilding with a larger chunk size.")
 
 
 

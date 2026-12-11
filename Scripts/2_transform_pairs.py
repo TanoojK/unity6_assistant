@@ -53,15 +53,17 @@ Example: "Write a Unity 6 player controller using the new Input System and Rigid
 <RESPONSE>
 The complete C# script updated for Unity 6.
 
-Apply ALL these migrations where the original uses old patterns:
+Apply these migrations where the original uses old patterns:
 - Input.GetAxis/GetKey       -> InputAction.ReadValue<>/triggered
-- StartCoroutine/IEnumerator -> async Awaitable + Awaitable.NextFrameAsync()
-- FindObjectOfType           -> [SerializeField] injection
+- FindObjectOfType           -> FindFirstObjectByType (or FindAnyObjectByType if order doesn't matter)
 - Camera.main in Update      -> cached in Awake()
 - GetComponent in Update     -> cached in Awake()
-- Resources.Load             -> Addressables.LoadAssetAsync
 - rb.velocity                -> rb.linearVelocity
-- OnGUI/UI.Text              -> UIDocument + UI Toolkit
+- OnGUI/UI.Text              -> UIDocument + UI Toolkit for runtime UI (OnGUI is fine for editor tools and debug overlays)
+
+Do NOT change these unless the original is already async or the task clearly needs it:
+- StartCoroutine/IEnumerator: coroutines are valid in Unity 6. Use Awaitable only when async/await is clearly better.
+- Resources.Load: keep it for simple cases. Suggest Addressables only for runtime loading of many or large assets.
 
 After the script write:
 ## Why this is optimized
@@ -175,7 +177,7 @@ def load_record(path):
         "code":     text,
         "hints": {
             "modern_score": 0,
-            "legacy_score": int("StartCoroutine" in text or "Input.Get" in text),
+            "legacy_score": int("FindObjectOfType" in text or "Input.Get" in text or ".velocity" in text),
         },
     }
 
@@ -310,7 +312,7 @@ def print_stats(pairs, total, pre_filtered, skipped):
 # FLUSH
 
 def _flush(pairs, path):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         for p in pairs:
             f.write(json.dumps(p) + "\n")
     print(f"  [checkpoint: {len(pairs)} pairs saved]")
@@ -333,7 +335,7 @@ def build_pairs(raw_dir="./raw_scripts", output="./unity6_pairs.jsonl"):
     done_shas = set()
     pairs     = []
     if RESUME and Path(output).exists():
-        with open(output) as f:
+        with open(output, encoding="utf-8") as f:
             for line in f:
                 try:
                     p = json.loads(line)

@@ -139,7 +139,7 @@ def scrape(output_dir: str = "./raw_scripts", max_per_query: int = 100):
                     "hints": hints,
                 }
                 out_path = Path(output_dir) / f"{sha[:12]}_{item['name']}"
-                out_path.write_text(json.dumps(record, indent=2))
+                out_path.write_text(json.dumps(record, indent=2), encoding="utf-8")
                 query_count += 1
                 total += 1
                 print(f"  [{total}] {item['name']}  modern={hints['modern_score']} legacy={hints['legacy_score']}")
