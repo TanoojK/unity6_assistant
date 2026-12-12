@@ -241,8 +241,7 @@ unity6_assistant/
         3_prepare_finetune.py     # Format pairs for Mistral fine-tuning
         4_finetune.py             # QLoRA training (run on Colab)
         5_build_rag.py            # Build the ChromaDB index
-        7_create_modelfile.py     # Generate an Ollama Modelfile from ./models/*.gguf
-        8_run_model.py            # older RAG-only Ollama runner
+        6_create_modelfile.py     # Generate an Ollama Modelfile from ./models/*.gguf
         ask.py                    # CLI: retrieval + generation + checks (graph, rag, plain modes)
         unity_agent/              # shared code used by ask.py and the Colab notebook
             graph.py              # LangGraph flow: retrieve, generate, validate, repair

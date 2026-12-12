@@ -1,3 +1,4 @@
+import shutil
 import time
 from pathlib import Path
 from bs4 import BeautifulSoup
@@ -51,6 +52,8 @@ SCRIPTREF_ALLOWLIST = [
     # NavMesh
     "NavMeshAgent", "NavMesh",
     # Misc
+    "Object", "Mathf", "Vector2", "Vector3", "Quaternion", "Random", "SceneManager", "Component",
+    "Cursor", "Gizmos", "LayerMask", "RaycastHit",
     "Time", "Debug", "Application", "Screen", "Resources",
 ]
 
@@ -87,6 +90,10 @@ def parse_html(path: Path) -> str | None:
             tag.decompose()
         for tag in main.find_all("div", class_=["breadcrumbs", "feedback",
                                                  "footer", "header-wrapper"]):
+            tag.decompose()
+
+        # Remove the glossary pop-ups ("A Unity window that..., More info See in Glossary")
+        for tag in main.select("span.tooltiptext"):
             tag.decompose()
 
         text = main.get_text(separator="\n", strip=True)
@@ -216,11 +223,22 @@ def fetch_transcripts(splitter):
         time.sleep(0.5)
     return chunks
 
+def embedding_device():
+    try:
+        import torch
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        return "cpu"
+
+
 def build_index(docs):
+    if Path(CHROMA_DIR).exists():
+        print(f"Removing the old index in {CHROMA_DIR} so chunks are not added twice ...")
+        shutil.rmtree(CHROMA_DIR)
     print(f"\nLoading embedding model: {EMBED_MODEL}...")
     embeddings = HuggingFaceEmbeddings(
         model_name=EMBED_MODEL,
-        model_kwargs={"device": "cpu"},
+        model_kwargs={"device": embedding_device()},
         encode_kwargs={"normalize_embeddings": True},
     )
 

@@ -13,7 +13,7 @@ SYSTEM \"\"\"{SYSTEM_PROMPT}\"\"\"
 
 PARAMETER temperature 0.3
 PARAMETER top_p 0.9
-PARAMETER num_ctx 2048
+PARAMETER num_ctx 4096
 """
     with open(r"./Modelfile", "w", encoding="utf-8") as f:
         f.write(content)
