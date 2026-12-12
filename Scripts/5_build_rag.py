@@ -64,7 +64,6 @@ YOUTUBE_VIDEOS = {
     "Xtm04ORRPBY": "Unity Timeline tutorial",
 }
 
-
 def parse_html(path: Path) -> str | None:
     """Extract clean text from a Unity 6.3 offline doc HTML file."""
     try:

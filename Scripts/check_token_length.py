@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+from prompts import SYSTEM_PROMPT
+
 try:
     from transformers import AutoTokenizer
 except ImportError:
@@ -14,14 +16,6 @@ PAIRS_FILE   = "./dataset/unity6_pairs.jsonl"
 MODEL_ID     = "mistralai/Mistral-7B-Instruct-v0.3"
 MAX_TOKENS   = 4096
 SHOW_LONGEST = 5     # print the N longest pairs for inspection
-
-
-SYSTEM_PROMPT = (
-    "You are a Unity 6 expert assistant. You write optimized C# scripts "
-    "for Unity 6.0+ using modern APIs: InputSystem, Awaitable, linearVelocity, "
-    "Addressables, UIToolkit, DOTS, Jobs/Burst. After every script explain each "
-    "Unity 6 choice and why it improves performance."
-)
 
 
 def format_pair(pair: dict) -> str:
@@ -92,7 +86,7 @@ def main():
     if len(over_limit) == 0:
         print("  All pairs fit . no truncation will occur")
     else:
-        print(f"   ⚠️  These will be truncated during training!")
+        print(f"  WARNING:  These will be truncated during training!")
         print(f"\nPairs over {MAX_TOKENS} tokens:")
         for length, idx, pair in sorted(over_limit, reverse=True):
             instr = pair.get("instruction", "")[:80]

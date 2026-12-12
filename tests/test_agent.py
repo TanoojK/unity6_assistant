@@ -1,0 +1,178 @@
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "Scripts"))
+
+from unity_agent import build_graph, run, simple_answer          # noqa: E402
+from unity_agent.retrieval import Retriever, ensure_rule_notes, identifiers  # noqa: E402
+from unity_agent.validation import autofix, check, syntax_issues  # noqa: E402
+
+
+class Doc:
+    def __init__(self, text, source):
+        self.page_content, self.metadata = text, {"source": source}
+
+
+class FakeRetriever:
+    def __init__(self, docs):
+        self.docs = docs
+
+    def retrieve(self, question, k=4, **_):
+        return list(self.docs)
+
+
+class FakeLLM:
+    """Returns the queued replies in order and records every call."""
+    def __init__(self, *replies):
+        self.replies, self.calls = list(replies), []
+
+    def __call__(self, system, user):
+        self.calls.append((system, user))
+        return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+
+
+def code(body):
+    return f"Here is the script.\n\n```csharp\n{body}\n```\n\n## Why this is optimized\n- reason"
+
+
+GOOD = code("public class A : MonoBehaviour { void Start() { var p = FindFirstObjectByType<Player>(); } }")
+OLD = code("public class A : MonoBehaviour { void Start() { var p = FindObjectOfType<Player>(); } }")
+UNFIXABLE = code("public class A : MonoBehaviour { void Start() { var e = FindObjectsOfType<Enemy>(true); } }")
+BROKEN = code("public class A : MonoBehaviour { void Start() { ")
+HEURISTIC = code("public class A : MonoBehaviour { Rigidbody rb; void Update() { rb.velocity = Vector3.zero; } }")
+DOCS = [Doc("2D blending page text", "Manual/BlendTree-2DBlending.html")]
+SYS = "You are a Unity 6 assistant."
+
+
+def graph_for(llm, docs=DOCS, **kw):
+    return build_graph(llm, FakeRetriever(docs), SYS, log=lambda *_: None, **kw)
+
+
+def test_clean_script_needs_no_repair():
+    llm = FakeLLM(GOOD)
+    s = run(graph_for(llm), "write a script")
+    assert len(llm.calls) == 1 and not s["code_changed"] and s["retries"] == 0
+    assert "docs.unity3d.com/6000.3/Documentation/Manual/BlendTree-2DBlending.html" in s["final"]
+
+
+def test_old_api_is_fixed_without_calling_the_model_again():
+    llm = FakeLLM(OLD)
+    s = run(graph_for(llm), "write a script")
+    assert len(llm.calls) == 1, "autofix must not need a second model call"
+    assert "FindFirstObjectByType<Player>()" in s["answer"] and "FindObjectOfType" not in s["answer"]
+    assert s["code_changed"] and "Auto-fixed" in s["footer"] and s["retries"] == 1
+
+
+def test_unfixable_call_goes_to_the_model_once():
+    llm = FakeLLM(UNFIXABLE, GOOD)
+    s = run(graph_for(llm), "write a script")
+    assert len(llm.calls) == 2 and "FindObjectsOfType" not in s["answer"]
+    assert "Use the documentation" not in llm.calls[1][1] and "Problems:" in llm.calls[1][1]
+    assert not s["issues"]
+
+
+def test_retries_are_capped_and_user_is_warned():
+    llm = FakeLLM(BROKEN)                       # the model never fixes it
+    s = run(graph_for(llm, max_retries=2), "write a script")
+    assert len(llm.calls) == 3, f"1 generate + 2 repairs, got {len(llm.calls)}"
+    assert "could not be fixed automatically" in s["footer"]
+
+
+def test_heuristic_findings_only_warn():
+    llm = FakeLLM(HEURISTIC)
+    s = run(graph_for(llm), "write a script")
+    assert len(llm.calls) == 1 and "possible old API" in s["footer"]
+
+
+def test_answers_without_code_are_not_checked():
+    llm = FakeLLM("Open Window > Animation > Animator, then right-click and choose Create State.")
+    s = run(graph_for(llm), "how do I add a state")
+    assert len(llm.calls) == 1 and not s["issues"]
+
+
+def test_no_docs_still_answers_but_says_so():
+    llm = FakeLLM(GOOD)
+    s = run(graph_for(llm, docs=[]), "write a script")
+    assert len(llm.calls) == 1 and "No matching Unity documentation" in s["footer"]
+    assert "No matching Unity documentation was found" in llm.calls[0][0]
+
+
+def test_strict_mode_stops_without_calling_the_model():
+    llm = FakeLLM(GOOD)
+    s = run(graph_for(llm, docs=[], strict_docs=True), "how do I bake a navmesh")
+    assert len(llm.calls) == 0 and "will not guess" in s["final"]
+
+
+def test_autofix_variants():
+    fixed, changes = autofix("var a = Object.FindObjectsOfType<Enemy>(); rb.angularDrag = 1; GameObject.FindObjectOfType<Foo>();")
+    assert "Object.FindObjectsByType<Enemy>(FindObjectsSortMode.None)" in fixed
+    assert "rb.angularDamping" in fixed and "Object.FindFirstObjectByType<Foo>()" in fixed
+    assert len(changes) == 3
+    same, none = autofix("Resources.FindObjectsOfTypeAll<Foo>(); rb.linearVelocity = v;")
+    assert none == [] and "Resources.FindObjectsOfTypeAll" in same
+
+
+def test_syntax_check_ignores_strings_and_comments():
+    assert syntax_issues('void F() { Debug.Log("}{"); // )))\n char c = \'{\'; }') == []
+    assert syntax_issues('void F() { var s = $"{x}"; }') == []
+    assert syntax_issues("void F() { if (a) { ") != []
+    assert syntax_issues("void F() ) {}") != []
+    blocking, soft = check("void F() { FindObjectOfType<A>(); }")
+    assert blocking and blocking[0]["kind"] == "legacy" and not soft
+
+
+class FakeCol:
+    metadata = None
+    def __init__(self): self.deleted = []
+    def delete(self, ids): self.deleted += ids
+
+
+class FakeDB:
+    def __init__(self, table=None):
+        self._collection, self.table, self.added = FakeCol(), table or {}, []
+    def similarity_search_with_score(self, q, k=1): return self.table[q][:k]
+    def add_texts(self, texts, metadatas, ids): self.added.append((texts, metadatas, ids))
+
+
+def sim(s):          # squared-L2 distance that corresponds to cosine similarity s
+    return 2 * (1 - s)
+
+
+def test_retriever_rules_first_dedupe_and_gates():
+    d = lambda t, s: Doc(t, s)
+    table = {
+        "good": [(d("rule", "UnityAPIChanges/rigidbody-velocity"), sim(.9)), (d("A1", "Manual/A.html"), sim(.85)),
+                 (d("A1", "Manual/A.html"), sim(.85)), (d("A2", "Manual/A.html"), sim(.84)),
+                 (d("A3", "Manual/A.html"), sim(.83)), (d("weak", "Manual/C.html"), sim(.5))],
+        "off": [(d("x", "Manual/X.html"), sim(.5))],
+        "How do I bake a NavMesh?": [(d("bake mesh", "ScriptReference/Physics.BakeMesh.html"), sim(.75))],
+    }
+    r = Retriever(FakeDB(table))
+    srcs = [x.metadata["source"] for x in r.retrieve("good")]
+    assert srcs[0].startswith("UnityAPIChanges/") and srcs.count("Manual/A.html") == 2 and "Manual/C.html" not in srcs
+    assert r.retrieve("off") == []
+    assert r.retrieve("How do I bake a NavMesh?") == [], "API name missing from the text means not covered"
+    assert identifiers("replace Rigidbody.velocity and FindObjectOfType") >= {"rigidbody", "velocity", "findobjectoftype"}
+
+
+def test_rule_notes_are_added_idempotently():
+    db = FakeDB()
+    n = ensure_rule_notes(db)
+    assert n == len(db._collection.deleted) == len(db.added[0][2]) and n >= 10
+
+
+def test_simple_answer_modes():
+    llm = FakeLLM("answer")
+    plain = simple_answer(llm, FakeRetriever(DOCS), SYS, "q", use_rag=False)
+    assert plain["footer"] == "" and llm.calls[0][0] == SYS
+    rag = simple_answer(llm, FakeRetriever(DOCS), SYS, "q", use_rag=True)
+    assert "BlendTree-2DBlending" in rag["footer"] and "Unity documentation:" in llm.calls[1][0]
+
+
+if __name__ == "__main__":
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_")]
+    for name, fn in tests:
+        fn()
+        print("PASS", name)
+    print(f"\n{len(tests)} tests passed")

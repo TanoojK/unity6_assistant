@@ -14,10 +14,9 @@ LORA_RANK       = 16       # 8 uses less VRAM, 16 gives better quality
 LORA_ALPHA      = 32       # usually double of the LoRA_rank is default
 LORA_DROPOUT    = 0.05
 BATCH_SIZE      = 2        # reduce to 1 if OOM on < 10 GB VRAM
-GRAD_ACCUM      = 4        # effective batch = BATCH_SIZE * GRAD_ACCUM = 8
+GRAD_ACCUM      = 4        # effective batch = BATCH_SIZE * GRAD_ACCUM 
 EPOCHS          = 3
 LR              = 2e-4
-# ─────────────────────────────────────────────────────────────────────────────
 
 def format_chat_sample(sample: dict) -> str:
     """Convert chat messages to Mistral [INST] format."""

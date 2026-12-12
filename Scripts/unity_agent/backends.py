@@ -1,0 +1,45 @@
+import sys
+
+
+def ollama_llm(model="unity-assistant", stream=True, temperature=0.2, num_ctx=4096, num_predict=1200):
+    """The merged GGUF through Ollama. Used by Scripts/ask.py."""
+    import ollama
+
+    def llm(system, user):
+        parts = []
+        for chunk in ollama.chat(
+            model=model,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            stream=True,
+            options={"temperature": temperature, "top_p": 0.9, "num_ctx": num_ctx, "num_predict": num_predict},
+        ):
+            text = chunk["message"]["content"]
+            parts.append(text)
+            if stream:
+                sys.stdout.write(text)
+                sys.stdout.flush()
+        if stream:
+            print()
+        return "".join(parts)
+
+    return llm
+
+
+def unsloth_llm(model, tokenizer, max_new_tokens=900, temperature=0.2, stream=True):
+    """The 4-bit base plus LoRA adapter loaded with Unsloth. Used in the Colab notebook."""
+    from transformers import TextStreamer
+
+    def llm(system, user):
+        prompt = f"[INST] {system}\n\n{user} [/INST]"     # same format as the fine-tuning data
+        inputs = tokenizer(prompt, return_tensors="pt").to("cuda")
+        out = model.generate(
+            **inputs,
+            max_new_tokens=max_new_tokens,
+            do_sample=True,
+            temperature=temperature,
+            top_p=0.9,
+            streamer=TextStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True) if stream else None,
+        )
+        return tokenizer.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+
+    return llm

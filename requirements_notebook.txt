@@ -7,3 +7,4 @@ langchain-huggingface
 langchain-text-splitters
 sentence-transformers
 gradio
+langgraph

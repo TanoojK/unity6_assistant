@@ -4,6 +4,18 @@ An assistant that writes C# scripts for Unity 6 and explains why the code is opt
 
 ![Example](unity_example.png)
 
+## Status
+
+| Part | State |
+|---|---|
+| Dataset (scrape, migrate, instruction pairs) | Done, with known flaws (see below) |
+| QLoRA fine-tune on Colab T4 | Done |
+| RAG index (ChromaDB + bge-small) | Done, coverage not verified |
+| Merged GGUF for Ollama | Published on Hugging Face |
+| Colab inference notebook | Done |
+| Agentic workflow (LangGraph) | v1 built (retrieve, generate, check, repair); editor steps and router planned |
+| Evals (base vs fine-tuned vs +RAG vs graph) | Planned |
+
 ## Known limitations
 
 Read these before trusting an answer.
@@ -35,7 +47,7 @@ There are two ways to run the model. Do not mix them.
 
 | Route | Model files | Where |
 |---|---|---|
-| **Ollama (local)** | One merged GGUF. No adapter. | Your PC |
+| **Ollama (local)** | One merged GGUF, used alone. No adapter. | Your PC |
 | **Colab notebook** | 4-bit base model plus the LoRA adapter, loaded with Unsloth | Colab T4 |
 
 Never apply the LoRA adapter on top of the merged GGUF. The adapter is already merged into it.
@@ -60,7 +72,7 @@ Never apply the LoRA adapter on top of the merged GGUF. The adapter is already m
 - About 12 GB of free disk space (the Q4_K_M GGUF is about 4.4 GB, plus the RAG index and embedding model)
 - 16 GB RAM recommended. A GPU is optional for inference; CPU works but is slower.
 
-## Quick start using the published model
+## Quick start (local, using the published model)
 
 All commands run from the repo root.
 
@@ -124,7 +136,7 @@ choice and why it improves performance."""
 
 PARAMETER temperature 0.3
 PARAMETER top_p 0.9
-PARAMETER num_ctx 2048
+PARAMETER num_ctx 4096
 ```
 
 Do not add an `ADAPTER` line. Then:
@@ -139,13 +151,22 @@ ollama list
 ### 7. Run the assistant
 
 ```bash
-# Interactive REPL with RAG
-python Scripts/8_run_model.py
+# Interactive
+python Scripts/ask.py
 
 # Single question
-python Scripts/8_run_model.py "Write a Unity 6 player controller using the new Input System"
+python Scripts/ask.py "Write a Unity 6 player controller using the new Input System"
 ```
-Without RAG, you can also run `ollama run unity-assistant` directly.
+
+The default `graph` mode runs: retrieve docs, generate, check the code for old Unity APIs and unbalanced brackets, then repair. Known renames such as `FindObjectOfType` are fixed in code without another model call. Other problems are sent back to the model, at most 2 times, and anything still wrong is shown as a warning. Sources are listed at the end.
+
+| Mode | What it does |
+|---|---|
+| `--mode graph` (default) | Retrieval, generation, checks, repair |
+| `--mode rag` | Retrieval and one model call, no checks |
+| `--mode plain` | The model alone, no docs |
+
+Useful options: `--strict-docs` (stop with "not covered" when no docs match), `--max-retries N`, `--model NAME`, `--db PATH`. `Scripts/8_run_model.py` is the older RAG-only runner.
 
 ## Run on Colab (adapter route)
 
@@ -163,7 +184,7 @@ Without RAG, you can also run `ollama run unity-assistant` directly.
 
 The adapter and RAG index are not stored in this repo. Build your own by following the pipeline below.
 
-## Full pipeline 
+## Full pipeline (build from scratch)
 
 Run scripts from the repo root. Several scripts use relative paths such as `./unity6_pairs.jsonl`.
 
@@ -178,7 +199,37 @@ Run scripts from the repo root. Several scripts use relative paths such as `./un
 | 7 | `Scripts/5_build_rag.py` | Builds the ChromaDB index from the unzipped offline docs in `./unity_docs_local/` plus YouTube transcripts | `./unity_rag_db/` |
 | 8 | `notebooks/colab_inference.ipynb`, section 12 | Merges the adapter into the base model and exports Q4_K_M (Colab only) | `*.gguf` for Ollama |
 
+The scripts read keys from environment variables: `GITHUB_TOKEN` (step 1), `GROQ_TOKEN` or `GEMINI_TOKEN` (step 2). Never commit keys. `.env` is gitignored.
 
+Training prompt format:
+
+```
+[INST] {system}
+
+{user} [/INST] {answer}</s>
+```
+
+Save checkpoints to Drive during training so a Colab disconnect does not lose progress.
+
+### Dataset notes
+
+- The dataset is **not stored in this repo** (the `Dataset/` folder is gitignored). Steps 1 to 5 regenerate it locally into `Dataset/`.
+- `Dataset/unity6_pairs.jsonl` holds the generated pairs (fields such as `instruction`, `response`, `was_legacy`, `migrated_from`, `source_repo`).
+- `Dataset/uinty6_pairs_finetuned.jsonl` holds the formatted version for training (`system`, `user`, `assistant` messages). The filename has a typo that is kept for now.
+- Run `python Scripts/fix_dataset.py --report` to see deprecated `FindObjectOfType` calls in the answers, and `--fix` to rewrite them (it keeps `.bak` copies).
+- Free-tier Groq allows about 96 pairs per day, so generation takes several days.
+
+Intended migrations (the dataset generator applied a few of these incorrectly, see Known limitations):
+
+| Old pattern | Unity 6 replacement |
+|---|---|
+| `Input.GetAxis` / `Input.GetKey` | Input System `InputAction.ReadValue<>()` |
+| `rb.velocity` | `rb.linearVelocity` |
+| `FindObjectOfType` | `FindFirstObjectByType` / `FindAnyObjectByType` |
+| `Resources.Load` | Addressables (`Addressables.LoadAssetAsync`) where it fits |
+| `OnGUI` / `UI.Text` | UI Toolkit (`UIDocument`) |
+| `StartCoroutine` | `Awaitable` is an option, not a requirement |
+| `Camera.main` / `GetComponent` in `Update` | Cache the reference in `Awake()` |
 
 ## Project structure
 
@@ -191,11 +242,23 @@ unity6_assistant/
         4_finetune.py             # QLoRA training (run on Colab)
         5_build_rag.py            # Build the ChromaDB index
         7_create_modelfile.py     # Generate an Ollama Modelfile from ./models/*.gguf
-        8_run_model.py            # RAG + Ollama REPL
+        8_run_model.py            # older RAG-only Ollama runner
+        ask.py                    # CLI: retrieval + generation + checks (graph, rag, plain modes)
+        unity_agent/              # shared code used by ask.py and the Colab notebook
+            graph.py              # LangGraph flow: retrieve, generate, validate, repair
+            retrieval.py          # dedupe, relevance gate, API-name check, API-change notes
+            validation.py         # legacy-API and bracket checks, automatic fixes
+            backends.py           # Ollama (local) and Unsloth (Colab) model backends
+        check_legacy_api.py       # Flag old Unity APIs using rules/api_changes.json
+        check_rag.py              # Index coverage and retrieval test
         check_token_length.py     # Token length check
         fix_dataset.py            # Rewrite deprecated Find* calls in the pairs
         prompts.py                # Shared system prompt
         normalize_features.py     # Normalize feature labels
+    rules/
+        api_changes.json          # hand-checked Unity 6 renames (and things that are NOT deprecated)
+    tests/
+        test_agent.py             # graph tests with fake models, no GPU needed
     notebooks/
         colab_inference.ipynb     # Adapter + RAG on a Colab T4
     unity_example.png

@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 from collections import Counter
 
-
 FEATURE_MAP = {
     # Input System
     "input system":         "InputSystem",

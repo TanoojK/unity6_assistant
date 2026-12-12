@@ -1,0 +1,105 @@
+{
+  "unity_version": "6000.3",
+  "note": "Hand-checked against the Unity documentation. 'changes' are renames to flag. 'not_deprecated' are things that look old but are fine, so nobody 'fixes' them by mistake.",
+  "changes": [
+    {
+      "id": "rigidbody-velocity",
+      "old": "Rigidbody.velocity / Rigidbody2D.velocity",
+      "new": "Rigidbody.linearVelocity / Rigidbody2D.linearVelocity",
+      "pattern": "(?i)(?:\\b\\w*(?:rb|rigidbody|body)\\w*|GetComponent\\s*<\\s*Rigidbody2?D?\\s*>\\s*\\(\\s*\\))\\.velocity\\b",
+      "confidence": "heuristic",
+      "since": "6000.0",
+      "why": "Renamed in Unity 6. Other classes (NavMeshAgent, CharacterController) still use .velocity, so only variables named like a rigidbody are flagged.",
+      "old_example": "rb.velocity = new Vector3(0, 5, 0);",
+      "new_example": "rb.linearVelocity = new Vector3(0, 5, 0);",
+      "source": "https://docs.unity3d.com/ScriptReference/Rigidbody2D-linearDamping.html"
+    },
+    {
+      "id": "rigidbody-drag",
+      "old": "Rigidbody.drag / Rigidbody2D.drag",
+      "new": "Rigidbody.linearDamping / Rigidbody2D.linearDamping",
+      "pattern": "(?i)\\b\\w*(?:rb|rigidbody|body)\\w*\\.drag\\b",
+      "confidence": "heuristic",
+      "since": "6000.0",
+      "why": "Renamed in Unity 6 (Inspector label too: Linear Damping).",
+      "old_example": "rb.drag = 2f;",
+      "new_example": "rb.linearDamping = 2f;",
+      "source": "https://docs.unity3d.com/ScriptReference/Rigidbody2D-linearDamping.html"
+    },
+    {
+      "id": "rigidbody-angulardrag",
+      "old": "Rigidbody.angularDrag / Rigidbody2D.angularDrag",
+      "new": "Rigidbody.angularDamping / Rigidbody2D.angularDamping",
+      "pattern": "\\.angularDrag\\b",
+      "confidence": "certain",
+      "since": "6000.0",
+      "why": "Renamed in Unity 6 (Inspector label too: Angular Damping).",
+      "old_example": "rb.angularDrag = 0.5f;",
+      "new_example": "rb.angularDamping = 0.5f;",
+      "source": "https://docs.unity3d.com/ScriptReference/Rigidbody2D-angularDamping.html"
+    },
+    {
+      "id": "rigidbody2d-iskinematic",
+      "old": "Rigidbody2D.isKinematic",
+      "new": "Rigidbody2D.bodyType = RigidbodyType2D.Kinematic",
+      "pattern": "(?i)(?:\\b\\w*2d\\w*|GetComponent\\s*<\\s*Rigidbody2D\\s*>\\s*\\(\\s*\\))\\.isKinematic\\b",
+      "confidence": "heuristic",
+      "since": "6000.0",
+      "why": "Obsolete on Rigidbody2D only. The 3D Rigidbody.isKinematic is NOT obsolete.",
+      "old_example": "rb2d.isKinematic = true;",
+      "new_example": "rb2d.bodyType = RigidbodyType2D.Kinematic;",
+      "source": "https://discussions.unity.com/t/after-updating-to-unity-6-i-get-the-message-iskinematic-is-obsolete/1550616"
+    },
+    {
+      "id": "find-object-of-type",
+      "old": "Object.FindObjectOfType<T>()",
+      "new": "Object.FindFirstObjectByType<T>() (or FindAnyObjectByType<T>() if any instance is fine, it is faster)",
+      "pattern": "\\bFindObjectOfType\\s*[<(]",
+      "confidence": "certain",
+      "since": "6000.0",
+      "why": "Marked obsolete. FindFirstObjectByType is the direct replacement. FindAnyObjectByType is faster when order does not matter.",
+      "old_example": "var player = FindObjectOfType<Player>();",
+      "new_example": "var player = FindFirstObjectByType<Player>();",
+      "source": "https://docs.unity3d.com/ScriptReference/Object.FindObjectOfType.html"
+    },
+    {
+      "id": "find-objects-of-type",
+      "old": "Object.FindObjectsOfType<T>()",
+      "new": "Object.FindObjectsByType<T>(FindObjectsSortMode.None) (use FindObjectsSortMode.InstanceID for the old sorted behavior)",
+      "pattern": "\\bFindObjectsOfType\\s*[<(]",
+      "confidence": "certain",
+      "since": "6000.0",
+      "why": "Marked obsolete. The new method lets you choose whether to sort. Not sorting is significantly faster, but the order can change between calls.",
+      "old_example": "var enemies = FindObjectsOfType<Enemy>();",
+      "new_example": "var enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);",
+      "source": "https://docs.unity3d.com/ScriptReference/Object.FindObjectsOfType.html"
+    }
+  ],
+  "not_deprecated": [
+    {
+      "id": "coroutines",
+      "api": "StartCoroutine / IEnumerator",
+      "why": "Coroutines are not deprecated. Awaitable is an option, not a migration requirement."
+    },
+    {
+      "id": "camera-main",
+      "api": "Camera.main",
+      "why": "Not deprecated. Unity caches it internally. Caching it in a field is still fine for hot loops."
+    },
+    {
+      "id": "rigidbody-3d-iskinematic",
+      "api": "Rigidbody.isKinematic (3D)",
+      "why": "Only Rigidbody2D.isKinematic was made obsolete. The 3D property still works."
+    },
+    {
+      "id": "resources-load",
+      "api": "Resources.Load",
+      "why": "Not deprecated. Addressables is a better choice for large or remote assets, but it is not a required migration."
+    },
+    {
+      "id": "resources-find-all",
+      "api": "Resources.FindObjectsOfTypeAll",
+      "why": "A different API from Object.FindObjectsOfType. It is not the replacement for it, and it is not obsolete."
+    }
+  ]
+}
