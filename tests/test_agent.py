@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Scripts"))
 
 from unity_agent import build_graph, run, simple_answer          # noqa: E402
+from unity_agent.patterns import scan_patterns  # noqa: E402
 from unity_agent.retrieval import Retriever, ensure_rule_notes, identifiers  # noqa: E402
 from unity_agent.validation import autofix, check, syntax_issues  # noqa: E402
 
@@ -112,6 +113,45 @@ def test_typed_rigidbody_rules_do_not_touch_other_classes():
     assert not blocking and len(soft) == 1, "body.velocity is only a guess, it is not a declared Rigidbody"
     fixed, changes = autofix("Rigidbody2D rb2d; void F() { rb2d.drag = 2f; rb2d.velocity = v; }")
     assert "rb2d.linearDamping = 2f" in fixed and "rb2d.linearVelocity = v" in fixed and len(changes) == 2
+
+
+def test_pattern_force_in_update_and_times_deltatime():
+    code_ = "public class A : MonoBehaviour {\n Rigidbody rb;\n void Update() {\n  rb.AddForce(dir * speed * Time.deltaTime);\n }\n}"
+    found = {t["id"]: t["line"] for t in scan_patterns(code_)}
+    assert found == {"force-in-update": 4, "force-times-deltatime": 4}
+
+
+def test_pattern_respects_method_and_force_mode():
+    ok = ("class A { Rigidbody rb; void FixedUpdate() { rb.AddForce(dir * speed); } "
+          "void Update() { if (jump) rb.AddForce(Vector3.up * 5f, ForceMode.Impulse); } }")
+    assert scan_patterns(ok) == []
+    assert [t["id"] for t in scan_patterns("class A { Rigidbody rb; void FixedUpdate() { rb.AddForce(f * Time.fixedDeltaTime); } }")] == ["force-times-deltatime"]
+    assert scan_patterns("class A { void Update() { list.AddForce(x); } }") == [], "not a Rigidbody"
+
+
+def test_pattern_find_and_getcomponent_only_in_per_frame_methods():
+    per_frame = 'class A { void Update() { var p = GameObject.Find("Player"); var h = GetComponent<Health>(); var f = FindFirstObjectByType<Foo>(); } }'
+    assert sorted(t["id"] for t in scan_patterns(per_frame)) == ["find-in-update", "getcomponent-in-update"]
+    once = 'class A { void Start() { var p = GameObject.Find("Player"); var h = GetComponent<Health>(); } void Awake() { rb = GetComponent<Rigidbody>(); } }'
+    assert scan_patterns(once) == []
+    in_string = 'class A { void Start() { Debug.Log("void Update() { GetComponent<A>(); }"); } }'
+    assert scan_patterns(in_string) == []
+
+
+def test_pattern_tag_comparison():
+    assert [t["id"] for t in scan_patterns('void F(Collider other) { if (other.tag == "Player") { } }')] == ["tag-string-compare"]
+    assert scan_patterns('void F(Collider other) { if (other.CompareTag("Player")) { } }') == []
+    assert scan_patterns('void F(Collider other) { // if (other.tag == "Player")\n }') == []
+
+
+def test_tips_are_warnings_only_and_reach_the_answer():
+    script = code("public class A : MonoBehaviour { [SerializeField] private Rigidbody rb; "
+                  "void Update() { rb.AddForce(dir * speed * Time.deltaTime); if (done) { rb.velocity = Vector3.zero; } } }")
+    llm = FakeLLM(script)
+    s = run(graph_for(llm), "move a rigidbody toward a target")
+    assert len(llm.calls) == 1, "tips must not trigger a repair"
+    assert "rb.linearVelocity = Vector3.zero" in s["answer"] and "AddForce(dir * speed * Time.deltaTime)" in s["answer"]
+    assert s["footer"].count("Tip (line") == 2 and "FixedUpdate" in s["footer"] and "Auto-fixed" in s["footer"]
 
 
 def test_answers_without_code_are_not_checked():

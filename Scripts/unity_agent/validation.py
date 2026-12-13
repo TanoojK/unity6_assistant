@@ -1,4 +1,3 @@
-"""Checks on generated C#: legacy Unity APIs (rules/api_changes.json) and unbalanced brackets."""
 import re
 import sys
 from pathlib import Path
@@ -7,6 +6,8 @@ _SCRIPTS = Path(__file__).resolve().parents[1]          # Scripts/ holds check_l
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 from check_legacy_api import scan  # noqa: E402
+
+from .patterns import rigidbody_names, scan_patterns, strip_noncode  # noqa: E402
 
 CODE_BLOCK = re.compile(r"```(?:csharp|cs|c#)?[ \t]*\n(.*?)```", re.S | re.I)
 
@@ -21,12 +22,8 @@ def replace_block(answer, index, new_code):
     return answer[:start] + new_code.rstrip("\n") + "\n" + answer[end:]
 
 
-# Replace strings and comments with blanks (keeping newlines) before counting brackets.
-_SKIP = re.compile(r'//[^\n]*|/\*.*?\*/|@"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
-
-
 def syntax_issues(code):
-    text = _SKIP.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
+    text = strip_noncode(code)
     closing = {")": "(", "]": "[", "}": "{"}
     stack = []
     for line_no, line in enumerate(text.splitlines(), 1):
@@ -44,17 +41,10 @@ def syntax_issues(code):
 
 
 # A name like "rb" is only a guess, but if the script declares it as a Rigidbody the rename is certain.
-_RB_DECL = re.compile(r"\bRigidbody(?:2D)?\s+(\w+)\s*[;=,){]")
-_RB_LOCAL = re.compile(r"\bvar\s+(\w+)\s*=[^;]*?(?:GetComponent|TryGetComponent|AddComponent)\s*<\s*Rigidbody(?:2D)?\s*>")
 _RB_CHAIN = re.compile(r"(GetComponent\s*<\s*Rigidbody(?:2D)?\s*>\s*\(\s*\))\.(velocity|drag)\b")
 _RB_USE = re.compile(r"\b(\w+)\.(velocity|drag)\b")
 _RB_RENAME = {"velocity": "linearVelocity", "drag": "linearDamping"}
 _TYPED_IDS = {"rigidbody-velocity", "rigidbody-drag"}
-
-
-def rigidbody_names(code):
-    """Variables the script itself declares as Rigidbody or Rigidbody2D."""
-    return set(_RB_DECL.findall(code)) | set(_RB_LOCAL.findall(code))
 
 
 def _typed_receiver(line, names):
@@ -71,6 +61,7 @@ def check(code):
         else:
             soft.append(f"line {f['line']}: possible old API ({f['old']}), prefer {f['new']}")
     blocking += syntax_issues(code)
+    soft += [f"Tip (line {t['line']}): {t['message']}" for t in scan_patterns(code)]
     return blocking, soft
 
 

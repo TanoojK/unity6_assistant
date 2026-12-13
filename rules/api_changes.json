@@ -1,6 +1,6 @@
 {
   "unity_version": "6000.3",
-  "note": "Hand-checked against the Unity documentation. 'changes' are renames to flag. 'not_deprecated' are things that look old but are fine, so nobody 'fixes' them by mistake.",
+  "note": "Hand-checked against the Unity documentation. 'changes' are renames to flag. 'not_deprecated' are things that look old but are fine, so nobody 'fixes' them by mistake. 'patterns' are warn-only checks that never trigger a repair.",
   "changes": [
     {
       "id": "rigidbody-velocity",
@@ -57,7 +57,7 @@
       "pattern": "\\bFindObjectOfType\\s*[<(]",
       "confidence": "certain",
       "since": "6000.0",
-      "why": "Marked obsolete. FindFirstObjectByType is the direct replacement. FindAnyObjectByType is faster when order does not matter.",
+      "why": "Marked obsolete. FindFirstObjectByType is the direct replacement. FindAnyObjectByType is faster when order does not matter. In Unity 6.3, FindFirstObjectByType is correct. The documentation for Unity 6.5 and later marks FindFirstObjectByType itself as deprecated because it depends on instance ID ordering, and recommends FindAnyObjectByType. Prefer FindAnyObjectByType when you do not need the first object, or when you target Unity 6.5 or newer.",
       "old_example": "var player = FindObjectOfType<Player>();",
       "new_example": "var player = FindFirstObjectByType<Player>();",
       "source": "https://docs.unity3d.com/ScriptReference/Object.FindObjectOfType.html"
@@ -69,7 +69,7 @@
       "pattern": "\\bFindObjectsOfType\\s*[<(]",
       "confidence": "certain",
       "since": "6000.0",
-      "why": "Marked obsolete. The new method lets you choose whether to sort. Not sorting is significantly faster, but the order can change between calls.",
+      "why": "Marked obsolete. The new method lets you choose whether to sort. Not sorting is significantly faster, but the order can change between calls. Newer Unity 6 documentation (6000.6) also marks the FindObjectsSortMode overloads obsolete and recommends the overloads without a sort mode. On Unity 6.3 the sort-mode overloads are correct.",
       "old_example": "var enemies = FindObjectsOfType<Enemy>();",
       "new_example": "var enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);",
       "source": "https://docs.unity3d.com/ScriptReference/Object.FindObjectsOfType.html"
@@ -100,6 +100,33 @@
       "id": "resources-find-all",
       "api": "Resources.FindObjectsOfTypeAll",
       "why": "A different API from Object.FindObjectsOfType. It is not the replacement for it, and it is not obsolete."
+    }
+  ],
+  "patterns": [
+    {
+      "id": "force-in-update",
+      "message": "A physics force is applied in Update(). Read input in Update() and apply the force in FixedUpdate(), which runs at the physics rate.",
+      "source": "https://docs.unity3d.com/ru/current/ScriptReference/MonoBehaviour.FixedUpdate.html"
+    },
+    {
+      "id": "force-times-deltatime",
+      "message": "AddForce already scales by the physics time step (ForceMode.Force changes velocity by force * DT / mass). Multiplying by Time.deltaTime again makes the force much weaker and frame-rate dependent.",
+      "source": "https://docs.unity3d.com/ScriptReference/Rigidbody.AddForce"
+    },
+    {
+      "id": "find-in-update",
+      "message": "A Find call runs every frame. Unity advises against this because it is slow. Cache the result in Awake() or Start().",
+      "source": "https://docs.unity3d.com/2023.2/Documentation/ScriptReference/GameObject.Find.html"
+    },
+    {
+      "id": "getcomponent-in-update",
+      "message": "GetComponent runs every frame. Caching it in Awake() or Start() is still recommended (it is cheaper than before Unity 2020.2, so this is a small improvement, not a bug).",
+      "source": "https://unity.com/how-to/best-practices-performance-optimization-unity"
+    },
+    {
+      "id": "tag-string-compare",
+      "message": "Comparing .tag to a string allocates memory each time. Use CompareTag(\"...\") instead.",
+      "source": "https://www.jetbrains.com/help/rider/Unity.ExplicitTagComparison.html"
     }
   ]
 }
