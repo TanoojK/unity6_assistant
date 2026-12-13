@@ -1,3 +1,4 @@
+"""Checks on generated C#: legacy Unity APIs (rules/api_changes.json) and unbalanced brackets."""
 import re
 import sys
 from pathlib import Path
@@ -42,11 +43,30 @@ def syntax_issues(code):
     return []
 
 
+# A name like "rb" is only a guess, but if the script declares it as a Rigidbody the rename is certain.
+_RB_DECL = re.compile(r"\bRigidbody(?:2D)?\s+(\w+)\s*[;=,){]")
+_RB_LOCAL = re.compile(r"\bvar\s+(\w+)\s*=[^;]*?(?:GetComponent|TryGetComponent|AddComponent)\s*<\s*Rigidbody(?:2D)?\s*>")
+_RB_CHAIN = re.compile(r"(GetComponent\s*<\s*Rigidbody(?:2D)?\s*>\s*\(\s*\))\.(velocity|drag)\b")
+_RB_USE = re.compile(r"\b(\w+)\.(velocity|drag)\b")
+_RB_RENAME = {"velocity": "linearVelocity", "drag": "linearDamping"}
+_TYPED_IDS = {"rigidbody-velocity", "rigidbody-drag"}
+
+
+def rigidbody_names(code):
+    """Variables the script itself declares as Rigidbody or Rigidbody2D."""
+    return set(_RB_DECL.findall(code)) | set(_RB_LOCAL.findall(code))
+
+
+def _typed_receiver(line, names):
+    return bool(_RB_CHAIN.search(line)) or any(m.group(1) in names for m in _RB_USE.finditer(line))
+
+
 def check(code):
     """Return (blocking, soft). Blocking = must be fixed. Soft = worth a warning only."""
     blocking, soft = [], []
+    names = rigidbody_names(code)
     for f in scan(code):
-        if f["confidence"] == "certain":
+        if f["confidence"] == "certain" or (f["id"] in _TYPED_IDS and _typed_receiver(f["text"], names)):
             blocking.append({"kind": "legacy", **f})
         else:
             soft.append(f"line {f['line']}: possible old API ({f['old']}), prefer {f['new']}")
@@ -89,4 +109,23 @@ def autofix(code):
         code, n = pattern.subn(repl, code)
         if n:
             changes.append(f"{name} (x{n})")
+
+    # velocity / drag, only on variables the script declares as Rigidbody (or on GetComponent<Rigidbody>())
+    names = rigidbody_names(code)
+    counts = {}
+
+    def typed(m):
+        if m.group(1) in names:
+            counts[m.group(2)] = counts.get(m.group(2), 0) + 1
+            return f"{m.group(1)}.{_RB_RENAME[m.group(2)]}"
+        return m.group(0)
+
+    def chained(m):
+        counts[m.group(2)] = counts.get(m.group(2), 0) + 1
+        return f"{m.group(1)}.{_RB_RENAME[m.group(2)]}"
+
+    code = _RB_CHAIN.sub(chained, code)
+    code = _RB_USE.sub(typed, code)
+    for old, n in counts.items():
+        changes.append(f"{old} -> {_RB_RENAME[old]} (x{n})")
     return code, changes

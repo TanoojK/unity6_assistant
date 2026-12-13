@@ -1,3 +1,7 @@
+"""Tests for the agent package with fake models, so no GPU, Ollama or index is needed.
+
+  python tests/test_agent.py          (or: pytest tests)
+"""
 import sys
 from pathlib import Path
 
@@ -40,7 +44,9 @@ GOOD = code("public class A : MonoBehaviour { void Start() { var p = FindFirstOb
 OLD = code("public class A : MonoBehaviour { void Start() { var p = FindObjectOfType<Player>(); } }")
 UNFIXABLE = code("public class A : MonoBehaviour { void Start() { var e = FindObjectsOfType<Enemy>(true); } }")
 BROKEN = code("public class A : MonoBehaviour { void Start() { ")
-HEURISTIC = code("public class A : MonoBehaviour { Rigidbody rb; void Update() { rb.velocity = Vector3.zero; } }")
+HEURISTIC = code("public class A : MonoBehaviour { void Update() { _body.velocity = Vector3.zero; } }")   # _body is not declared here
+TYPED = code("public class A : MonoBehaviour { [SerializeField] private Rigidbody rb; void Update() { rb.velocity = Vector3.zero; } }")
+CHAIN = code("public class A : MonoBehaviour { void Start() { GetComponent<Rigidbody2D>().velocity = Vector2.up; } }")
 DOCS = [Doc("2D blending page text", "Manual/BlendTree-2DBlending.html")]
 SYS = "You are a Unity 6 assistant."
 
@@ -83,6 +89,29 @@ def test_heuristic_findings_only_warn():
     llm = FakeLLM(HEURISTIC)
     s = run(graph_for(llm), "write a script")
     assert len(llm.calls) == 1 and "possible old API" in s["footer"]
+
+
+def test_declared_rigidbody_is_fixed_without_calling_the_model_again():
+    llm = FakeLLM(TYPED)
+    s = run(graph_for(llm), "write a script")
+    assert len(llm.calls) == 1 and "rb.linearVelocity = Vector3.zero" in s["answer"]
+    assert "velocity -> linearVelocity" in s["footer"] and not s["issues"]
+
+
+def test_getcomponent_chain_is_fixed():
+    llm = FakeLLM(CHAIN)
+    s = run(graph_for(llm), "write a script")
+    assert len(llm.calls) == 1 and "GetComponent<Rigidbody2D>().linearVelocity" in s["answer"]
+
+
+def test_typed_rigidbody_rules_do_not_touch_other_classes():
+    other = "NavMeshAgent agent; CharacterController body; void F() { var v = agent.velocity; var w = body.velocity; }"
+    fixed, changes = autofix(other)
+    assert fixed == other and changes == []
+    blocking, soft = check(other)
+    assert not blocking and len(soft) == 1, "body.velocity is only a guess, it is not a declared Rigidbody"
+    fixed, changes = autofix("Rigidbody2D rb2d; void F() { rb2d.drag = 2f; rb2d.velocity = v; }")
+    assert "rb2d.linearDamping = 2f" in fixed and "rb2d.linearVelocity = v" in fixed and len(changes) == 2
 
 
 def test_answers_without_code_are_not_checked():
