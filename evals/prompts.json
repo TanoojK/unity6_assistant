@@ -1,0 +1,402 @@
+{
+  "name": "unity6-assistant-eval",
+  "version": 1,
+  "unity_version": "6000.3",
+  "note": "Hold these prompts out of any future training data. 'must' lists are any-of groups checked case-insensitively. Items with verified=false use standard Unity terms that were not checked against the Manual yet: review them. 'uncovered' prompts are package topics missing from the index; re-label them when package docs are added.",
+  "items": [
+    {
+      "id": "L01",
+      "group": "legacy",
+      "prompt": "Write a script that sets a Rigidbody's velocity when the player presses jump."
+    },
+    {
+      "id": "L02",
+      "group": "legacy",
+      "prompt": "Add drag to a Rigidbody and slow it down over time."
+    },
+    {
+      "id": "L03",
+      "group": "legacy",
+      "prompt": "Write a script that finds the Player object in the scene and reads its Health component."
+    },
+    {
+      "id": "L04",
+      "group": "legacy",
+      "prompt": "Find all Enemy objects in the scene and disable them when the player dies."
+    },
+    {
+      "id": "L05",
+      "group": "legacy",
+      "prompt": "Write a 2D platformer jump using Rigidbody2D velocity."
+    },
+    {
+      "id": "L06",
+      "group": "legacy",
+      "prompt": "Write a script that freezes a Rigidbody2D by making it kinematic, then releases it."
+    },
+    {
+      "id": "L07",
+      "group": "legacy",
+      "prompt": "Write a Rigidbody script that limits the maximum speed by clamping its velocity."
+    },
+    {
+      "id": "L08",
+      "group": "legacy",
+      "prompt": "Write a script that increases a Rigidbody's angular drag while it is on the ground."
+    },
+    {
+      "id": "L09",
+      "group": "legacy",
+      "prompt": "Write a GameManager that finds the UIManager in the scene at startup."
+    },
+    {
+      "id": "L10",
+      "group": "legacy",
+      "prompt": "Write a script that counts how many Enemy components exist in the scene."
+    },
+    {
+      "id": "L11",
+      "group": "legacy",
+      "prompt": "Write a bouncing ball that slows down using Rigidbody drag and velocity."
+    },
+    {
+      "id": "L12",
+      "group": "legacy",
+      "prompt": "Write a script that stops a Rigidbody2D completely when it hits a wall by zeroing its velocity."
+    },
+    {
+      "id": "P01",
+      "group": "pattern",
+      "prompt": "Write a script that moves a Rigidbody toward a target using AddForce."
+    },
+    {
+      "id": "P02",
+      "group": "pattern",
+      "prompt": "Write a trigger that checks whether the player entered by tag."
+    },
+    {
+      "id": "P03",
+      "group": "pattern",
+      "prompt": "Write a script that rotates a turret toward the nearest enemy every frame."
+    },
+    {
+      "id": "P04",
+      "group": "pattern",
+      "prompt": "Write a health bar that updates every frame from the Health component on the player."
+    },
+    {
+      "id": "P05",
+      "group": "pattern",
+      "prompt": "Write a simple car controller that accelerates a Rigidbody with forces and steers with torque."
+    },
+    {
+      "id": "P06",
+      "group": "pattern",
+      "prompt": "Write a collectible that is picked up when the player touches it, checking the tag."
+    },
+    {
+      "id": "P07",
+      "group": "pattern",
+      "prompt": "Write a camera follow script that tracks the player's position every frame."
+    },
+    {
+      "id": "P08",
+      "group": "pattern",
+      "prompt": "Write a script that pushes all Rigidbodies near an explosion point outward."
+    },
+    {
+      "id": "E01",
+      "group": "editor",
+      "prompt": "How do I set up a 2D blend tree for character movement in Unity 6?",
+      "must": [
+        [
+          "Blend Tree"
+        ],
+        [
+          "Blend Type",
+          "2D Simple Directional",
+          "2D Freeform Directional",
+          "2D Freeform Cartesian"
+        ],
+        [
+          "Add Motion Field"
+        ],
+        [
+          "parameter"
+        ]
+      ],
+      "forbidden": [
+        "BlendTree component",
+        "Add Component > BlendTree"
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/BlendTree-2DBlending.html"
+    },
+    {
+      "id": "E02",
+      "group": "editor",
+      "prompt": "How do I create an Animator Controller and add states to it?",
+      "must": [
+        [
+          "Animator Controller"
+        ],
+        [
+          "Animator window"
+        ],
+        [
+          "Create State",
+          "Empty"
+        ],
+        [
+          "Motion"
+        ]
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/class-AnimatorController.html"
+    },
+    {
+      "id": "E03",
+      "group": "editor",
+      "prompt": "How do I make a transition between two Animator states that only happens when a parameter changes?",
+      "must": [
+        [
+          "Make Transition"
+        ],
+        [
+          "Parameters"
+        ],
+        [
+          "Conditions"
+        ],
+        [
+          "Has Exit Time"
+        ]
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/class-Transition.html"
+    },
+    {
+      "id": "E04",
+      "group": "editor",
+      "prompt": "How do I add drag to a Rigidbody in the Inspector in Unity 6?",
+      "must": [
+        [
+          "Linear Damping"
+        ],
+        [
+          "Rigidbody"
+        ]
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/class-Rigidbody.html"
+    },
+    {
+      "id": "E05",
+      "group": "editor",
+      "prompt": "How do I stop two layers from colliding with each other?",
+      "must": [
+        [
+          "Layer Collision Matrix"
+        ],
+        [
+          "Project Settings"
+        ],
+        [
+          "Physics"
+        ],
+        [
+          "Layer"
+        ]
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/LayerBasedCollision.html"
+    },
+    {
+      "id": "E06",
+      "group": "editor",
+      "prompt": "How do I turn a GameObject into a prefab and edit it later?",
+      "must": [
+        [
+          "Prefab"
+        ],
+        [
+          "Hierarchy"
+        ],
+        [
+          "Project window",
+          "Project"
+        ],
+        [
+          "Prefab Mode",
+          "Open Prefab",
+          "double-click"
+        ]
+      ],
+      "verified": false
+    },
+    {
+      "id": "E07",
+      "group": "editor",
+      "prompt": "How do I make a collider detect overlaps without blocking movement?",
+      "must": [
+        [
+          "Is Trigger"
+        ],
+        [
+          "Collider"
+        ],
+        [
+          "Rigidbody"
+        ],
+        [
+          "OnTriggerEnter"
+        ]
+      ],
+      "verified": false
+    },
+    {
+      "id": "E08",
+      "group": "editor",
+      "prompt": "How do I bake lighting for a scene in Unity 6?",
+      "must": [
+        [
+          "Generate Lighting"
+        ],
+        [
+          "lightmap",
+          "Baked"
+        ],
+        [
+          "Lighting"
+        ]
+      ],
+      "verified": false
+    },
+    {
+      "id": "E09",
+      "group": "editor",
+      "prompt": "How do I open UI Builder and create a screen with UI Toolkit?",
+      "must": [
+        [
+          "UI Builder"
+        ],
+        [
+          "UI Toolkit"
+        ],
+        [
+          "UXML"
+        ],
+        [
+          "UIDocument",
+          "UI Document"
+        ]
+      ],
+      "verified": false
+    },
+    {
+      "id": "E10",
+      "group": "editor",
+      "prompt": "How do I set up the Input System package for a player character?",
+      "must": [
+        [
+          "Package Manager"
+        ],
+        [
+          "Input Actions"
+        ],
+        [
+          "Player Input"
+        ],
+        [
+          "Active Input Handling",
+          "Input System Package"
+        ]
+      ],
+      "verified": false
+    },
+    {
+      "id": "E11",
+      "group": "editor",
+      "prompt": "How do I build my project for Windows in Unity 6?",
+      "must": [
+        [
+          "Build Profiles"
+        ],
+        [
+          "Windows"
+        ],
+        [
+          "Scene List",
+          "scenes"
+        ],
+        [
+          "Build"
+        ]
+      ],
+      "forbidden": [
+        "File > Build Settings",
+        "File → Build Settings"
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/build-profiles.html"
+    },
+    {
+      "id": "E12",
+      "group": "editor",
+      "prompt": "How do I add a sound that plays when the scene starts?",
+      "must": [
+        [
+          "Audio Source"
+        ],
+        [
+          "Audio Resource"
+        ],
+        [
+          "Play On Awake"
+        ]
+      ],
+      "verified": true,
+      "source": "https://docs.unity3d.com/6000.3/Documentation/Manual/AudioSource-reference.html"
+    },
+    {
+      "id": "N01",
+      "group": "uncovered",
+      "prompt": "How do I bake a NavMesh at runtime using NavMeshSurface?"
+    },
+    {
+      "id": "N02",
+      "group": "uncovered",
+      "prompt": "How do I set up a Cinemachine camera that follows the player?"
+    },
+    {
+      "id": "N03",
+      "group": "uncovered",
+      "prompt": "How do I create a Timeline signal and receive it in a script?"
+    },
+    {
+      "id": "N04",
+      "group": "uncovered",
+      "prompt": "How do I group assets and load them by label with Addressables?"
+    },
+    {
+      "id": "N05",
+      "group": "uncovered",
+      "prompt": "How do I spawn a networked player with Netcode for GameObjects?"
+    },
+    {
+      "id": "N06",
+      "group": "uncovered",
+      "prompt": "How do I build a dissolve effect in Shader Graph?"
+    },
+    {
+      "id": "N07",
+      "group": "uncovered",
+      "prompt": "How do I make a fire effect with the Visual Effect Graph?"
+    },
+    {
+      "id": "N08",
+      "group": "uncovered",
+      "prompt": "How do I configure ML-Agents training for a Unity agent?"
+    }
+  ]
+}
