@@ -1,3 +1,7 @@
+"""Tests for the agent package with fake models, so no GPU, Ollama or index is needed.
+
+  python tests/test_agent.py          (or: pytest tests)
+"""
 import sys
 from pathlib import Path
 
@@ -6,7 +10,7 @@ sys.path.insert(0, str(ROOT / "Scripts"))
 
 from unity_agent import build_graph, run, simple_answer          # noqa: E402
 from unity_agent.patterns import scan_patterns  # noqa: E402
-from unity_agent.graph import rename_reminder  # noqa: E402
+from unity_agent.graph import rules_reminder  # noqa: E402
 from unity_agent.retrieval import Retriever, editor_like, ensure_rule_notes, identifiers  # noqa: E402
 from unity_agent.validation import autofix, check, syntax_issues  # noqa: E402
 
@@ -152,8 +156,15 @@ def test_tips_are_warnings_only_and_reach_the_answer():
 
 
 def test_rename_reminder_comes_last_and_only_with_docs_mode():
-    reminder = rename_reminder()
+    reminder = rules_reminder()
     assert "Rigidbody.velocity" in reminder and "FindFirstObjectByType" in reminder
+    assert "FixedUpdate" in reminder and "CompareTag" in reminder and "Do not multiply AddForce" in reminder
+    llm_e = FakeLLM("Open Window > Audio.")
+    run(graph_for(llm_e), "How do I add a sound that plays when the scene starts?")
+    assert "Unity 6 renames" not in llm_e.calls[0][0], "editor questions do not get the coding reminder"
+    rag_e = FakeLLM("x")
+    simple_answer(rag_e, FakeRetriever(DOCS), SYS, "How do I add a sound?", use_rag=True)
+    assert "Unity 6 renames" not in rag_e.calls[0][0]
     llm = FakeLLM(GOOD)
     run(graph_for(llm), "write a script")
     assert llm.calls[0][0].endswith(reminder), "the reminder must be the last thing in the system prompt"
@@ -245,6 +256,26 @@ def test_gate_needs_the_most_specific_name():
     assert Retriever(FakeDB(table)).retrieve(q) == [], "mentioning NavMesh is not enough when NavMeshSurface is asked for"
     table = {q: [(d("Use a NavMeshSurface component and call BuildNavMesh", "https://x/ai.navigation/NavMeshSurface.html"), sim(.8))]}
     assert len(Retriever(FakeDB(table)).retrieve(q)) == 1
+
+
+def test_package_topics_need_a_matching_source():
+    d = lambda t, s: Doc(t, s)
+    unrelated = [(d("Assets can be given labels", "Manual/organizing-assets-with-labels.html"), sim(.8))]
+    q = "How do I group assets and load them by label with Addressables?"
+    assert Retriever(FakeDB({q: unrelated})).retrieve(q) == [], "Addressables is a package: unrelated pages must not count"
+    related = unrelated + [(d("Addressables groups", "https://docs.unity3d.com/Packages/com.unity.addressables@2.0/manual/Groups.html"), sim(.79))]
+    assert len(Retriever(FakeDB({q: related})).retrieve(q)) == 2
+    q2 = "How do I set up a dissolve effect in Shader Graph?"
+    assert Retriever(FakeDB({q2: unrelated})).retrieve(q2) == []
+    q3 = "How do I make the collider a trigger?"
+    assert Retriever(FakeDB({q3: unrelated})).retrieve(q3) != [], "ordinary questions are not gated"
+
+
+def test_manual_boost_can_be_switched_off():
+    api, manual = Doc("api", "ScriptReference/Animator.SetInteger.html"), Doc("page", "Manual/class-Transition.html")
+    table = {"How do I make an Animator transition?": [(api, sim(.80)), (manual, sim(.78))]}
+    r = Retriever(FakeDB(table), manual_boost=0)
+    assert r.retrieve("How do I make an Animator transition?")[0].metadata["source"] == "ScriptReference/Animator.SetInteger.html"
 
 
 def test_howto_questions_prefer_manual_pages():

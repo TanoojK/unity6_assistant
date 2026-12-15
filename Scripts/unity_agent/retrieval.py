@@ -1,3 +1,4 @@
+"""Retrieval over the Chroma index: dedupe, relevance gate, identifier check, API-change notes first."""
 import json
 import re
 from pathlib import Path
@@ -32,6 +33,14 @@ MANUAL_BOOST = 0.04
 
 def editor_like(question):
     return bool(_HOWTO.match(question)) and not _CODEY.search(question)
+
+
+def _load_package_topics(path=None):
+    try:
+        data = json.loads(Path(path or RULES_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {_norm(k): [_norm(a) for a in v] for k, v in data.get("package_topics", {}).items()}
 
 
 def load_vectordb(path, device="cpu"):
@@ -69,8 +78,10 @@ def ensure_rule_notes(db, rules_path=None):
 
 
 class Retriever:
-    def __init__(self, db, min_sim=0.70, margin=0.10, max_per_page=2, max_rules=2):
+    def __init__(self, db, min_sim=0.70, margin=0.10, max_per_page=2, max_rules=2, manual_boost=MANUAL_BOOST, rules_path=None):
         self.db = db
+        self.manual_boost = manual_boost                  # set to 0 to switch the how-to preference off
+        self.package_topics = _load_package_topics(rules_path)
         self.min_sim, self.margin = min_sim, margin
         self.max_per_page, self.max_rules = max_per_page, max_rules
         meta = getattr(db._collection, "metadata", None) or {}
@@ -85,7 +96,7 @@ class Retriever:
         if not hits:
             return []
         if editor_like(question):
-            hits = [(d, s + MANUAL_BOOST if d.metadata.get("source", "").startswith(("Manual/", "http")) else s)
+            hits = [(d, s + self.manual_boost if d.metadata.get("source", "").startswith(("Manual/", "http")) else s)
                     for d, s in hits]
             hits.sort(key=lambda x: -x[1])
         best = max(s for _, s in hits)
@@ -114,6 +125,17 @@ class Retriever:
             others.append(d)
 
         docs = (rules + others)[:k]                       # API-change notes go first
+
+        # a package feature (Timeline, Addressables ...) must show up in a retrieved source name
+        q_norm = _norm(question)
+        asked = [t for t in self.package_topics if t in q_norm]
+        if docs and asked:
+            sources = _norm(" ".join(d.metadata.get("source", "") for d in docs))
+            if not any(a in sources for t in asked for a in self.package_topics[t]):
+                if verbose:
+                    print(f"  question names {asked} but no retrieved source mentions it -> treating as not covered")
+                return []
+
         ids = identifiers(question)
         if docs and ids:
             text = _norm(" ".join(d.metadata.get("source", "") + " " + d.page_content for d in docs))

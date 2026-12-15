@@ -1,10 +1,14 @@
+"""The LangGraph flow: retrieve -> generate -> validate -> (repair -> validate)* -> answer.
+
+Code decides the flow. The model is called in only two places: generate and repair.
+"""
 import json
 from pathlib import Path
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .retrieval import RULE_PREFIX
+from .retrieval import RULE_PREFIX, editor_like
 from .validation import autofix, check_answer, code_blocks, replace_block
 
 GROUNDED = (
@@ -24,14 +28,24 @@ DOCS_URL = "https://docs.unity3d.com/6000.3/Documentation/"
 RULES_FILE = Path(__file__).resolve().parents[2] / "rules" / "api_changes.json"
 
 
-def rename_reminder(rules_path=None):
-    """A short list of Unity 6 renames, placed last in the prompt so a long docs context cannot bury it."""
+def rules_reminder(rules_path=None):
+    """Unity 6 renames and coding rules, placed last in the prompt so a long docs context cannot bury them.
+    Only used for coding questions: it is left out when the question is about the editor."""
     try:
         data = json.loads(Path(rules_path or RULES_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
-    lines = [f"- {c['old']} is obsolete. Use {c['new']}." for c in data.get("changes", [])]
-    return ("Unity 6 renames. Always use the new names in the code you write:\n" + "\n".join(lines)) if lines else ""
+    parts = []
+    renames = [f"- {c['old']} is obsolete. Use {c['new']}." for c in data.get("changes", [])]
+    if renames:
+        parts.append("Unity 6 renames. Always use the new names in the code you write:\n" + "\n".join(renames))
+    rules = [f"- {p['reminder']}" for p in data.get("patterns", []) if p.get("reminder")]
+    if rules:
+        parts.append("Unity coding rules to follow:\n" + "\n".join(rules))
+    return "\n\n".join(parts)
+
+
+rename_reminder = rules_reminder          # the old name, kept so existing code still works
 
 
 class State(TypedDict, total=False):
@@ -82,7 +96,7 @@ def _issue_text(issue):
 def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2, k=4, log=print, reminder=None):
     """llm(system, user) -> text. strict_docs=True stops with 'not covered' when nothing relevant is found.
     reminder: text added last in the prompt. None = the rename list from rules/api_changes.json, "" = none."""
-    reminder = rename_reminder() if reminder is None else reminder
+    reminder = rules_reminder() if reminder is None else reminder
 
     def retrieve_node(state):
         log("[retrieve] searching the docs ...")
@@ -98,7 +112,8 @@ def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2,
 
     def generate_node(state):
         log("[generate] writing the answer ...")
-        text = llm(build_system(system_prompt, state["docs"], reminder), state["question"])
+        use = "" if editor_like(state["question"]) else reminder
+        text = llm(build_system(system_prompt, state["docs"], use), state["question"])
         notes = list(state["notes"])
         if not state["docs"]:
             notes.append("No matching Unity documentation was found, so this answer comes from the model's own knowledge.")
@@ -201,9 +216,9 @@ def show(state, streamed=True):
 def simple_answer(llm, retriever, system_prompt, question, use_rag=True, k=4, reminder=None):
     """No graph: optional retrieval, one model call. Useful as a baseline in the evals.
     With use_rag=True the prompt is identical to the graph's first draft (same docs, same reminder)."""
-    reminder = rename_reminder() if reminder is None else reminder
+    reminder = rules_reminder() if reminder is None else reminder
     docs = retriever.retrieve(question, k=k) if use_rag else []
-    system = build_system(system_prompt, docs, reminder) if use_rag else system_prompt
+    system = build_system(system_prompt, docs, "" if editor_like(question) else reminder) if use_rag else system_prompt
     text = llm(system, question)
     links = source_links(docs)
     footer = ("Sources:\n" + "\n".join(f"- {s}" for s in links)) if links else ""
