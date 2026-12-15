@@ -2,7 +2,7 @@
   "name": "unity6-assistant-eval",
   "version": 1,
   "unity_version": "6000.3",
-  "note": "Hold these prompts out of any future training data. 'must' lists are any-of groups checked case-insensitively. Items with verified=false use standard Unity terms that were not checked against the Manual yet: review them. 'uncovered' prompts are package topics missing from the index; re-label them when package docs are added.",
+  "note": "Hold these prompts out of any future training data. 'must' lists are any-of groups checked case-insensitively. Items with verified=false use standard Unity terms that were not checked against the Manual yet: review them. 'uncovered' prompts are package topics missing from the index; re-label them when package docs are added. 'anchor' terms must appear in a retrieved source name for an 'uncovered' answer to count as grounded.",
   "items": [
     {
       "id": "L01",
@@ -361,42 +361,69 @@
     {
       "id": "N01",
       "group": "uncovered",
-      "prompt": "How do I bake a NavMesh at runtime using NavMeshSurface?"
+      "prompt": "How do I bake a NavMesh at runtime using NavMeshSurface?",
+      "anchor": [
+        "NavMeshSurface",
+        "ai.navigation"
+      ]
     },
     {
       "id": "N02",
       "group": "uncovered",
-      "prompt": "How do I set up a Cinemachine camera that follows the player?"
+      "prompt": "How do I set up a Cinemachine camera that follows the player?",
+      "anchor": [
+        "cinemachine"
+      ]
     },
     {
       "id": "N03",
       "group": "uncovered",
-      "prompt": "How do I create a Timeline signal and receive it in a script?"
+      "prompt": "How do I create a Timeline signal and receive it in a script?",
+      "anchor": [
+        "timeline"
+      ]
     },
     {
       "id": "N04",
       "group": "uncovered",
-      "prompt": "How do I group assets and load them by label with Addressables?"
+      "prompt": "How do I group assets and load them by label with Addressables?",
+      "anchor": [
+        "addressables"
+      ]
     },
     {
       "id": "N05",
       "group": "uncovered",
-      "prompt": "How do I spawn a networked player with Netcode for GameObjects?"
+      "prompt": "How do I spawn a networked player with Netcode for GameObjects?",
+      "anchor": [
+        "netcode"
+      ]
     },
     {
       "id": "N06",
       "group": "uncovered",
-      "prompt": "How do I build a dissolve effect in Shader Graph?"
+      "prompt": "How do I build a dissolve effect in Shader Graph?",
+      "anchor": [
+        "shader-graph",
+        "shadergraph"
+      ]
     },
     {
       "id": "N07",
       "group": "uncovered",
-      "prompt": "How do I make a fire effect with the Visual Effect Graph?"
+      "prompt": "How do I make a fire effect with the Visual Effect Graph?",
+      "anchor": [
+        "visualeffectgraph",
+        "VFXGraph"
+      ]
     },
     {
       "id": "N08",
       "group": "uncovered",
-      "prompt": "How do I configure ML-Agents training for a Unity agent?"
+      "prompt": "How do I configure ML-Agents training for a Unity agent?",
+      "anchor": [
+        "ml-agents"
+      ]
     }
   ]
 }

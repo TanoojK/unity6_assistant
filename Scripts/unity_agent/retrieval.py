@@ -23,6 +23,17 @@ def identifiers(question):
     return ids
 
 
+# "How do I ...?" questions without code words are about the editor. Manual pages answer those better than
+# ScriptReference pages, so Manual and package pages get a small boost.
+_HOWTO = re.compile(r"^\s*(how|where|what|why|which)\b", re.I)
+_CODEY = re.compile(r"\b(script|code|class|method|function|c#|write|implement|api|property|field)\b", re.I)
+MANUAL_BOOST = 0.04
+
+
+def editor_like(question):
+    return bool(_HOWTO.match(question)) and not _CODEY.search(question)
+
+
 def load_vectordb(path, device="cpu"):
     try:
         from langchain_huggingface import HuggingFaceEmbeddings
@@ -73,6 +84,10 @@ class Retriever:
         hits = [(d, self._sim(dist)) for d, dist in self.db.similarity_search_with_score(question, k=fetch)]
         if not hits:
             return []
+        if editor_like(question):
+            hits = [(d, s + MANUAL_BOOST if d.metadata.get("source", "").startswith(("Manual/", "http")) else s)
+                    for d, s in hits]
+            hits.sort(key=lambda x: -x[1])
         best = max(s for _, s in hits)
         if verbose:
             print(f"  best similarity {best:.3f} (needs >= {self.min_sim}), keeping chunks >= {best - self.margin:.3f}")
@@ -102,8 +117,9 @@ class Retriever:
         ids = identifiers(question)
         if docs and ids:
             text = _norm(" ".join(d.metadata.get("source", "") + " " + d.page_content for d in docs))
-            if not any(i in text for i in ids):
+            specific = max(ids, key=len)                  # the most specific name, e.g. NavMeshSurface over NavMesh
+            if specific not in text:
                 if verbose:
-                    print(f"  none of {sorted(ids)} appear in the retrieved text -> treating as not covered")
+                    print(f"  '{specific}' does not appear in the retrieved text -> treating as not covered")
                 return []
         return docs

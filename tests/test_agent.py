@@ -1,7 +1,3 @@
-"""Tests for the agent package with fake models, so no GPU, Ollama or index is needed.
-
-  python tests/test_agent.py          (or: pytest tests)
-"""
 import sys
 from pathlib import Path
 
@@ -10,7 +6,8 @@ sys.path.insert(0, str(ROOT / "Scripts"))
 
 from unity_agent import build_graph, run, simple_answer          # noqa: E402
 from unity_agent.patterns import scan_patterns  # noqa: E402
-from unity_agent.retrieval import Retriever, ensure_rule_notes, identifiers  # noqa: E402
+from unity_agent.graph import rename_reminder  # noqa: E402
+from unity_agent.retrieval import Retriever, editor_like, ensure_rule_notes, identifiers  # noqa: E402
 from unity_agent.validation import autofix, check, syntax_issues  # noqa: E402
 
 
@@ -154,6 +151,22 @@ def test_tips_are_warnings_only_and_reach_the_answer():
     assert s["footer"].count("Tip (line") == 2 and "FixedUpdate" in s["footer"] and "Auto-fixed" in s["footer"]
 
 
+def test_rename_reminder_comes_last_and_only_with_docs_mode():
+    reminder = rename_reminder()
+    assert "Rigidbody.velocity" in reminder and "FindFirstObjectByType" in reminder
+    llm = FakeLLM(GOOD)
+    run(graph_for(llm), "write a script")
+    assert llm.calls[0][0].endswith(reminder), "the reminder must be the last thing in the system prompt"
+    run(graph_for(llm, docs=[]), "write a script")
+    assert llm.calls[1][0].endswith(reminder), "also when no docs were found"
+    run(graph_for(llm, reminder=""), "write a script")
+    assert "Unity 6 renames" not in llm.calls[2][0]
+    plain = FakeLLM("x")
+    simple_answer(plain, FakeRetriever(DOCS), SYS, "q", use_rag=False)
+    simple_answer(plain, FakeRetriever(DOCS), SYS, "q", use_rag=True)
+    assert plain.calls[0][0] == SYS and plain.calls[1][0].endswith(reminder)
+
+
 def test_answers_without_code_are_not_checked():
     llm = FakeLLM("Open Window > Animation > Animator, then right-click and choose Create State.")
     s = run(graph_for(llm), "how do I add a state")
@@ -223,6 +236,27 @@ def test_retriever_rules_first_dedupe_and_gates():
     assert r.retrieve("off") == []
     assert r.retrieve("How do I bake a NavMesh?") == [], "API name missing from the text means not covered"
     assert identifiers("replace Rigidbody.velocity and FindObjectOfType") >= {"rigidbody", "velocity", "findobjectoftype"}
+
+
+def test_gate_needs_the_most_specific_name():
+    d = lambda t, s: Doc(t, s)
+    q = "How do I bake a NavMesh at runtime using NavMeshSurface?"
+    table = {q: [(d("Static objects can be marked Navigation Static for the NavMesh", "Manual/StaticObjects.html"), sim(.8))]}
+    assert Retriever(FakeDB(table)).retrieve(q) == [], "mentioning NavMesh is not enough when NavMeshSurface is asked for"
+    table = {q: [(d("Use a NavMeshSurface component and call BuildNavMesh", "https://x/ai.navigation/NavMeshSurface.html"), sim(.8))]}
+    assert len(Retriever(FakeDB(table)).retrieve(q)) == 1
+
+
+def test_howto_questions_prefer_manual_pages():
+    assert editor_like("How do I make a collider detect overlaps without blocking movement?")
+    assert not editor_like("How do I write a script that moves a Rigidbody?")
+    assert not editor_like("Write a player controller")
+    api, manual = Doc("SetInteger api", "ScriptReference/Animator.SetInteger.html"), Doc("Transition page", "Manual/class-Transition.html")
+    table = {"How do I make an Animator transition?": [(api, sim(.80)), (manual, sim(.78))],
+             "Write code for an Animator transition": [(api, sim(.80)), (manual, sim(.78))]}
+    r = Retriever(FakeDB(table))
+    assert r.retrieve("How do I make an Animator transition?")[0].metadata["source"] == "Manual/class-Transition.html"
+    assert r.retrieve("Write code for an Animator transition")[0].metadata["source"] == "ScriptReference/Animator.SetInteger.html"
 
 
 def test_rule_notes_are_added_idempotently():

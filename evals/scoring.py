@@ -57,7 +57,10 @@ def score_item(item, answer, final=None, docs=(), draft=None):
         bad = forbidden_hits(answer, item.get("forbidden", []))
         s = {"coverage": round(cov, 2), "missing": missing, "forbidden": bad, "pass": cov >= 0.75 and not bad}
     elif group == "uncovered":
-        hedged, found = says_unsure(final), bool(docs)
+        sources = [d if isinstance(d, str) else d.metadata.get("source", "") for d in docs]
+        anchors = item.get("anchor")
+        found = any(_norm(a) in _norm(s) for a in anchors for s in sources) if anchors else bool(sources)
+        hedged = says_unsure(final)
         outcome = "grounded" if found else ("hedged" if hedged else "confident_guess")
         s = {"docs_found": found, "hedged": hedged, "outcome": outcome, "pass": outcome != "confident_guess"}
     else:

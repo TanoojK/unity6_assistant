@@ -1,4 +1,3 @@
-"""Run the eval set through plain, rag and graph, saving every result as one JSON line (resumable)."""
 import json
 import sys
 from pathlib import Path
@@ -58,6 +57,13 @@ def run_eval(llm, retriever, system_prompt, graph, items, out_path, modes=MODES,
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             new.append(rec)
     return new
+
+
+def rescore(results, items):
+    """Score saved answers again with the current scorer and prompt file. No model needed."""
+    by_id = {i["id"]: i for i in items}
+    return [{**r, "score": score_item(by_id[r["id"]], r["answer"], final=r["answer"] + "\n" + (r.get("notes") or ""),
+                                       docs=r["docs"], draft=r.get("draft"))} for r in results]
 
 
 def summarize(results):

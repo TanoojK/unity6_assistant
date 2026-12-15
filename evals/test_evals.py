@@ -1,3 +1,7 @@
+"""Tests for the eval set and scorer, using a fake deterministic model.
+
+  python tests/test_evals.py          (or: pytest tests)
+"""
 import json
 import sys
 import tempfile
@@ -9,12 +13,13 @@ sys.path.insert(0, str(ROOT / "Scripts"))
 sys.path.insert(0, str(ROOT / "evals"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from runner import load_items, load_results, run_eval, summarize  # noqa: E402
+from runner import load_items, load_results, rescore, run_eval, summarize  # noqa: E402
 from scoring import coverage, forbidden_hits, issue_counts, says_unsure, score_item  # noqa: E402
 from test_agent import Doc, FakeRetriever, code  # noqa: E402
 from unity_agent import build_graph, simple_answer  # noqa: E402
 
 OLD = code("public class A : MonoBehaviour { void Start() { var p = FindObjectOfType<Player>(); } }")
+
 
 class DeterministicLLM:
     """Same input, same output, like greedy decoding. Picks a reply by what the question asks."""
@@ -63,6 +68,10 @@ def test_group_scores():
     assert score_item(unc, "I am not sure how this works.")["outcome"] == "hedged"
     assert score_item(unc, "Press Bake.", final="Press Bake.\n- No matching Unity documentation was found")["outcome"] == "hedged"
     assert score_item(unc, "Press Bake.", docs=[Doc("x", "Manual/x.html")])["outcome"] == "grounded"
+    anchored = {"group": "uncovered", "anchor": ["NavMeshSurface", "ai.navigation"]}
+    assert score_item(anchored, "Press Bake.", docs=["Manual/StaticObjects.html"])["outcome"] == "confident_guess", "unrelated docs are not grounding"
+    assert score_item(anchored, "Press Bake.", docs=["https://docs.unity3d.com/Packages/com.unity.ai.navigation@2.0/manual/x.html"])["outcome"] == "grounded"
+    assert score_item(anchored, "I am not sure.", docs=["Manual/StaticObjects.html"])["outcome"] == "hedged"
 
 
 def test_run_eval_end_to_end_and_resume():
@@ -89,6 +98,11 @@ def test_run_eval_end_to_end_and_resume():
         calls = llm.calls
         assert run_eval(llm, retriever, "SYS", graph, items, out, log=lambda *_: None) == [] and llm.calls == calls
         assert len(out.read_text(encoding="utf-8").splitlines()) == 9, "a second run must not add lines"
+        # rescoring reads saved answers only: no model call, and an anchor can change the outcome
+        calls_before = llm.calls
+        again = rescore(load_results(out), load_items())
+        assert llm.calls == calls_before and len(again) == 9
+        assert {(r["id"], r["mode"]): r["score"]["outcome"] for r in again if r["id"] == "N01"}["N01", "graph"] == "confident_guess"
         table = summarize(load_results(out))
         assert "legacy" in table and "graph" in table and "first draft had 1" in table
 

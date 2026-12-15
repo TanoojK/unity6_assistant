@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -19,6 +21,17 @@ NOT_COVERED_REPLY = (
     "Try the Unity Manual (docs.unity3d.com), or rephrase the question with the exact API or window name."
 )
 DOCS_URL = "https://docs.unity3d.com/6000.3/Documentation/"
+RULES_FILE = Path(__file__).resolve().parents[2] / "rules" / "api_changes.json"
+
+
+def rename_reminder(rules_path=None):
+    """A short list of Unity 6 renames, placed last in the prompt so a long docs context cannot bury it."""
+    try:
+        data = json.loads(Path(rules_path or RULES_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    lines = [f"- {c['old']} is obsolete. Use {c['new']}." for c in data.get("changes", [])]
+    return ("Unity 6 renames. Always use the new names in the code you write:\n" + "\n".join(lines)) if lines else ""
 
 
 class State(TypedDict, total=False):
@@ -35,11 +48,13 @@ class State(TypedDict, total=False):
     code_changed: bool
 
 
-def build_system(system_prompt, docs):
+def build_system(system_prompt, docs, reminder=""):
     if not docs:
-        return f"{system_prompt}\n\n{NO_DOCS}"
-    chunks = "\n\n---\n\n".join(f"[{d.metadata.get('source', '?')}]\n{d.page_content}" for d in docs)
-    return f"{system_prompt}\n\n{GROUNDED}\n\nUnity documentation:\n{chunks}"
+        text = f"{system_prompt}\n\n{NO_DOCS}"
+    else:
+        chunks = "\n\n---\n\n".join(f"[{d.metadata.get('source', '?')}]\n{d.page_content}" for d in docs)
+        text = f"{system_prompt}\n\n{GROUNDED}\n\nUnity documentation:\n{chunks}"
+    return f"{text}\n\n{reminder}" if reminder else text
 
 
 def source_links(docs):
@@ -64,8 +79,10 @@ def _issue_text(issue):
     return f"line {issue['line']}: {issue['message']}."
 
 
-def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2, k=4, log=print):
-    """llm(system, user) -> text. strict_docs=True stops with 'not covered' when nothing relevant is found."""
+def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2, k=4, log=print, reminder=None):
+    """llm(system, user) -> text. strict_docs=True stops with 'not covered' when nothing relevant is found.
+    reminder: text added last in the prompt. None = the rename list from rules/api_changes.json, "" = none."""
+    reminder = rename_reminder() if reminder is None else reminder
 
     def retrieve_node(state):
         log("[retrieve] searching the docs ...")
@@ -81,7 +98,7 @@ def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2,
 
     def generate_node(state):
         log("[generate] writing the answer ...")
-        text = llm(build_system(system_prompt, state["docs"]), state["question"])
+        text = llm(build_system(system_prompt, state["docs"], reminder), state["question"])
         notes = list(state["notes"])
         if not state["docs"]:
             notes.append("No matching Unity documentation was found, so this answer comes from the model's own knowledge.")
@@ -181,10 +198,12 @@ def show(state, streamed=True):
         print("\n---\n" + state["footer"])
 
 
-def simple_answer(llm, retriever, system_prompt, question, use_rag=True, k=4):
-    """No graph: optional retrieval, one model call. Useful as a baseline in the evals."""
+def simple_answer(llm, retriever, system_prompt, question, use_rag=True, k=4, reminder=None):
+    """No graph: optional retrieval, one model call. Useful as a baseline in the evals.
+    With use_rag=True the prompt is identical to the graph's first draft (same docs, same reminder)."""
+    reminder = rename_reminder() if reminder is None else reminder
     docs = retriever.retrieve(question, k=k) if use_rag else []
-    system = build_system(system_prompt, docs) if use_rag else system_prompt
+    system = build_system(system_prompt, docs, reminder) if use_rag else system_prompt
     text = llm(system, question)
     links = source_links(docs)
     footer = ("Sources:\n" + "\n".join(f"- {s}" for s in links)) if links else ""
