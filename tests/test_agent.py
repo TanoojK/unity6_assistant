@@ -1,7 +1,3 @@
-"""Tests for the agent package with fake models, so no GPU, Ollama or index is needed.
-
-  python tests/test_agent.py          (or: pytest tests)
-"""
 import sys
 from pathlib import Path
 
@@ -10,7 +6,7 @@ sys.path.insert(0, str(ROOT / "Scripts"))
 
 from unity_agent import build_graph, run, simple_answer          # noqa: E402
 from unity_agent.patterns import scan_patterns  # noqa: E402
-from unity_agent.graph import rules_reminder  # noqa: E402
+from unity_agent.graph import EDITOR_SYSTEM, rules_reminder  # noqa: E402
 from unity_agent.retrieval import Retriever, editor_like, ensure_rule_notes, identifiers  # noqa: E402
 from unity_agent.validation import autofix, check, syntax_issues  # noqa: E402
 
@@ -178,6 +174,23 @@ def test_rename_reminder_comes_last_and_only_with_docs_mode():
     assert plain.calls[0][0] == SYS and plain.calls[1][0].endswith(reminder)
 
 
+def test_editor_questions_get_the_editor_prompt():
+    llm = FakeLLM("1. Open Window > Audio.")
+    run(graph_for(llm), "How do I add a sound that plays when the scene starts?")
+    assert llm.calls[0][0].startswith(EDITOR_SYSTEM) and "numbered steps" in llm.calls[0][0]
+    code_llm = FakeLLM(GOOD)
+    run(graph_for(code_llm), "write a script")
+    assert code_llm.calls[0][0].startswith(SYS) and EDITOR_SYSTEM not in code_llm.calls[0][0]
+    off = FakeLLM("x")
+    run(graph_for(off, editor_prompt=""), "How do I add a sound?")
+    assert off.calls[0][0].startswith(SYS)
+    plain, rag = FakeLLM("x"), FakeLLM("x")
+    simple_answer(plain, FakeRetriever(DOCS), SYS, "How do I add a sound?", use_rag=False)
+    simple_answer(rag, FakeRetriever(DOCS), SYS, "How do I add a sound?", use_rag=True)
+    assert plain.calls[0][0] == SYS, "plain mode stays the untouched baseline"
+    assert rag.calls[0][0].startswith(EDITOR_SYSTEM)
+
+
 def test_answers_without_code_are_not_checked():
     llm = FakeLLM("Open Window > Animation > Animator, then right-click and choose Create State.")
     s = run(graph_for(llm), "how do I add a state")
@@ -285,7 +298,8 @@ def test_howto_questions_prefer_manual_pages():
     api, manual = Doc("SetInteger api", "ScriptReference/Animator.SetInteger.html"), Doc("Transition page", "Manual/class-Transition.html")
     table = {"How do I make an Animator transition?": [(api, sim(.80)), (manual, sim(.78))],
              "Write code for an Animator transition": [(api, sim(.80)), (manual, sim(.78))]}
-    r = Retriever(FakeDB(table))
+    assert Retriever(FakeDB(table)).manual_boost == 0, "the how-to preference is off by default"
+    r = Retriever(FakeDB(table), manual_boost=0.04)
     assert r.retrieve("How do I make an Animator transition?")[0].metadata["source"] == "Manual/class-Transition.html"
     assert r.retrieve("Write code for an Animator transition")[0].metadata["source"] == "ScriptReference/Animator.SetInteger.html"
 

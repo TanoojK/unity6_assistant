@@ -1,4 +1,3 @@
-"""Retrieval over the Chroma index: dedupe, relevance gate, identifier check, API-change notes first."""
 import json
 import re
 from pathlib import Path
@@ -28,7 +27,7 @@ def identifiers(question):
 # ScriptReference pages, so Manual and package pages get a small boost.
 _HOWTO = re.compile(r"^\s*(how|where|what|why|which)\b", re.I)
 _CODEY = re.compile(r"\b(script|code|class|method|function|c#|write|implement|api|property|field)\b", re.I)
-MANUAL_BOOST = 0.04
+MANUAL_BOOST = 0.0     # tested at 0.04: it changed 4 editor items and gave no net gain (7/12 either way), so it is off
 
 
 def editor_like(question):

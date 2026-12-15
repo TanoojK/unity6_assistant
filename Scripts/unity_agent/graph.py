@@ -1,7 +1,3 @@
-"""The LangGraph flow: retrieve -> generate -> validate -> (repair -> validate)* -> answer.
-
-Code decides the flow. The model is called in only two places: generate and repair.
-"""
 import json
 from pathlib import Path
 from typing import TypedDict
@@ -19,6 +15,12 @@ GROUNDED = (
 NO_DOCS = (
     "No matching Unity documentation was found for this question. Write the answer from your own knowledge, "
     "use only APIs you are sure exist in Unity 6, and say clearly which parts you are unsure about."
+)
+EDITOR_SYSTEM = (
+    "You are a Unity 6 expert helping a developer use the Unity Editor. Answer with short numbered steps. "
+    "Use the exact menu paths, window names, component names and field names from the documentation below. "
+    "Do not write C# code unless the question asks for a script. "
+    "If the documentation does not cover something, say you are not sure instead of guessing."
 )
 NOT_COVERED_REPLY = (
     "I could not find this in the Unity documentation I have indexed, so I will not guess. "
@@ -93,10 +95,12 @@ def _issue_text(issue):
     return f"line {issue['line']}: {issue['message']}."
 
 
-def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2, k=4, log=print, reminder=None):
+def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2, k=4, log=print, reminder=None,
+                editor_prompt=None):
     """llm(system, user) -> text. strict_docs=True stops with 'not covered' when nothing relevant is found.
     reminder: text added last in the prompt. None = the rename list from rules/api_changes.json, "" = none."""
     reminder = rules_reminder() if reminder is None else reminder
+    editor_prompt = EDITOR_SYSTEM if editor_prompt is None else editor_prompt      # "" = use system_prompt for everything
 
     def retrieve_node(state):
         log("[retrieve] searching the docs ...")
@@ -112,8 +116,9 @@ def build_graph(llm, retriever, system_prompt, strict_docs=False, max_retries=2,
 
     def generate_node(state):
         log("[generate] writing the answer ...")
-        use = "" if editor_like(state["question"]) else reminder
-        text = llm(build_system(system_prompt, state["docs"], use), state["question"])
+        editing = editor_like(state["question"])
+        text = llm(build_system(editor_prompt if (editing and editor_prompt) else system_prompt,
+                                state["docs"], "" if editing else reminder), state["question"])
         notes = list(state["notes"])
         if not state["docs"]:
             notes.append("No matching Unity documentation was found, so this answer comes from the model's own knowledge.")
@@ -213,12 +218,15 @@ def show(state, streamed=True):
         print("\n---\n" + state["footer"])
 
 
-def simple_answer(llm, retriever, system_prompt, question, use_rag=True, k=4, reminder=None):
+def simple_answer(llm, retriever, system_prompt, question, use_rag=True, k=4, reminder=None, editor_prompt=None):
     """No graph: optional retrieval, one model call. Useful as a baseline in the evals.
     With use_rag=True the prompt is identical to the graph's first draft (same docs, same reminder)."""
     reminder = rules_reminder() if reminder is None else reminder
     docs = retriever.retrieve(question, k=k) if use_rag else []
-    system = build_system(system_prompt, docs, "" if editor_like(question) else reminder) if use_rag else system_prompt
+    editor_prompt = EDITOR_SYSTEM if editor_prompt is None else editor_prompt
+    editing = editor_like(question)
+    system = (build_system(editor_prompt if (editing and editor_prompt) else system_prompt, docs, "" if editing else reminder)
+              if use_rag else system_prompt)
     text = llm(system, question)
     links = source_links(docs)
     footer = ("Sources:\n" + "\n".join(f"- {s}" for s in links)) if links else ""
