@@ -2,67 +2,112 @@
   "name": "unity6-assistant-eval",
   "version": 1,
   "unity_version": "6000.3",
-  "note": "Hold these prompts out of any future training data. 'must' lists are any-of groups checked case-insensitively. Items with verified=false use standard Unity terms that were not checked against the Manual yet: review them. 'uncovered' prompts are package topics missing from the index; re-label them when package docs are added. 'anchor' terms must appear in a retrieved source name for an 'uncovered' answer to count as grounded.",
+  "note": "Hold these prompts out of any future training data. 'must' lists are any-of groups checked case-insensitively. Items with verified=false use standard Unity terms that were not checked against the Manual yet: review them. 'uncovered' prompts are package topics missing from the index; re-label them when package docs are added. 'anchor' terms must appear in a retrieved source name for an 'uncovered' answer to count as grounded. Legacy prompts also have 'expect': any one of these names in the answer counts as using the modern API. Zero old-API issues alone can be reached by not using the API at all.",
   "items": [
     {
       "id": "L01",
       "group": "legacy",
-      "prompt": "Write a script that sets a Rigidbody's velocity when the player presses jump."
+      "prompt": "Write a script that sets a Rigidbody's velocity when the player presses jump.",
+      "expect": [
+        "linearVelocity"
+      ]
     },
     {
       "id": "L02",
       "group": "legacy",
-      "prompt": "Add drag to a Rigidbody and slow it down over time."
+      "prompt": "Add drag to a Rigidbody and slow it down over time.",
+      "expect": [
+        "linearDamping"
+      ]
     },
     {
       "id": "L03",
       "group": "legacy",
-      "prompt": "Write a script that finds the Player object in the scene and reads its Health component."
+      "prompt": "Write a script that finds the Player object in the scene and reads its Health component.",
+      "expect": [
+        "FindFirstObjectByType",
+        "FindAnyObjectByType",
+        "FindWithTag",
+        "FindGameObjectWithTag"
+      ]
     },
     {
       "id": "L04",
       "group": "legacy",
-      "prompt": "Find all Enemy objects in the scene and disable them when the player dies."
+      "prompt": "Find all Enemy objects in the scene and disable them when the player dies.",
+      "expect": [
+        "FindObjectsByType",
+        "FindGameObjectsWithTag"
+      ]
     },
     {
       "id": "L05",
       "group": "legacy",
-      "prompt": "Write a 2D platformer jump using Rigidbody2D velocity."
+      "prompt": "Write a 2D platformer jump using Rigidbody2D velocity.",
+      "expect": [
+        "linearVelocity"
+      ]
     },
     {
       "id": "L06",
       "group": "legacy",
-      "prompt": "Write a script that freezes a Rigidbody2D by making it kinematic, then releases it."
+      "prompt": "Write a script that freezes a Rigidbody2D by making it kinematic, then releases it.",
+      "expect": [
+        "bodyType"
+      ]
     },
     {
       "id": "L07",
       "group": "legacy",
-      "prompt": "Write a Rigidbody script that limits the maximum speed by clamping its velocity."
+      "prompt": "Write a Rigidbody script that limits the maximum speed by clamping its velocity.",
+      "expect": [
+        "linearVelocity",
+        "maxLinearVelocity"
+      ]
     },
     {
       "id": "L08",
       "group": "legacy",
-      "prompt": "Write a script that increases a Rigidbody's angular drag while it is on the ground."
+      "prompt": "Write a script that increases a Rigidbody's angular drag while it is on the ground.",
+      "expect": [
+        "angularDamping"
+      ]
     },
     {
       "id": "L09",
       "group": "legacy",
-      "prompt": "Write a GameManager that finds the UIManager in the scene at startup."
+      "prompt": "Write a GameManager that finds the UIManager in the scene at startup.",
+      "expect": [
+        "FindFirstObjectByType",
+        "FindAnyObjectByType",
+        "FindWithTag",
+        "FindGameObjectWithTag"
+      ]
     },
     {
       "id": "L10",
       "group": "legacy",
-      "prompt": "Write a script that counts how many Enemy components exist in the scene."
+      "prompt": "Write a script that counts how many Enemy components exist in the scene.",
+      "expect": [
+        "FindObjectsByType",
+        "FindGameObjectsWithTag"
+      ]
     },
     {
       "id": "L11",
       "group": "legacy",
-      "prompt": "Write a bouncing ball that slows down using Rigidbody drag and velocity."
+      "prompt": "Write a bouncing ball that slows down using Rigidbody drag and velocity.",
+      "expect": [
+        "linearDamping"
+      ]
     },
     {
       "id": "L12",
       "group": "legacy",
-      "prompt": "Write a script that stops a Rigidbody2D completely when it hits a wall by zeroing its velocity."
+      "prompt": "Write a script that stops a Rigidbody2D completely when it hits a wall by zeroing its velocity.",
+      "expect": [
+        "linearVelocity"
+      ]
     },
     {
       "id": "P01",

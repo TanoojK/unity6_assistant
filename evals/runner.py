@@ -1,3 +1,4 @@
+"""Run the eval set through plain, rag and graph, saving every result as one JSON line (resumable)."""
 import json
 import sys
 from pathlib import Path
@@ -76,7 +77,7 @@ def summarize(results):
                 continue
             passed = sum(r["score"]["pass"] for r in rs)
             if group == "legacy":
-                detail = f"old-API issues {sum(r['score']['issues'] for r in rs)}"
+                detail = f"old-API issues {sum(r['score']['issues'] for r in rs)}, modern API used {sum(r['score'].get('modern', False) for r in rs)}/{len(rs)}"
                 if mode == "graph":
                     detail += f" (first draft had {sum(r['score'].get('draft_issues', 0) for r in rs)})"
             elif group == "pattern":

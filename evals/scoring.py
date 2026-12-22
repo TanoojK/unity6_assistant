@@ -1,3 +1,4 @@
+"""Scoring for the eval set. No model needed, so it can be tested on its own."""
 import re
 import sys
 from pathlib import Path
@@ -52,6 +53,8 @@ def score_item(item, answer, final=None, docs=(), draft=None):
         if draft is not None:
             s["draft_issues"], s["draft_tips"] = issue_counts(draft)
         s["pass"] = issues == 0 if group == "legacy" else tips == 0
+        if item.get("expect"):                               # did the answer use the modern API, not just avoid the old one?
+            s["modern"] = any(_norm(t) in _norm(answer) for t in item["expect"])
     elif group == "editor":
         cov, missing = coverage(answer, item["must"])
         bad = forbidden_hits(answer, item.get("forbidden", []))

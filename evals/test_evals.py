@@ -45,6 +45,8 @@ def test_prompt_file_is_well_formed():
             assert i["must"] and all(isinstance(g, list) and g for g in i["must"])
         else:
             assert "must" not in i
+        if i["group"] == "legacy":
+            assert i["expect"] and all(isinstance(t, str) for t in i["expect"])
 
 
 def test_scoring_helpers():
@@ -60,6 +62,11 @@ def test_group_scores():
     legacy = {"group": "legacy"}
     assert score_item(legacy, OLD)["pass"] is False
     assert score_item(legacy, OLD, draft=OLD)["draft_issues"] == 1
+    modern = {"group": "legacy", "expect": ["linearVelocity"]}
+    assert score_item(modern, code("Rigidbody rb; void F() { rb.linearVelocity = v; }"))["modern"] is True
+    assert score_item(modern, code("void F() { transform.position += v; }"))["modern"] is False, "avoiding the old API is not the same as using the new one"
+    old_api = score_item(modern, code("Rigidbody rb; void F() { rb.velocity = v; }"))
+    assert old_api["modern"] is False and old_api["pass"] is False
     editor = {"group": "editor", "must": [["Blend Tree"], ["Add Motion Field"]], "forbidden": ["BlendTree component"]}
     assert score_item(editor, "Blend Tree, then Add Motion Field")["pass"] is True
     assert score_item(editor, "Blend Tree and the BlendTree component")["pass"] is False
