@@ -1,3 +1,8 @@
+"""Build training set v2: scripts (+ setup steps), Editor steps, "not in the docs", a few error fixes.
+
+python Scripts/7_build_train_v2.py --scripts mistral_finetune.jsonl --docs unity_docs_local --out train_v2.jsonl
+Keep the output private: it contains Unity Manual text.
+"""
 import argparse
 import collections
 import difflib
@@ -9,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from bs4 import BeautifulSoup
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Scripts"))
@@ -18,7 +24,9 @@ from unity_agent.graph import EDITOR_SYSTEM, build_system  # noqa: E402
 from unity_agent.retrieval import editor_like  # noqa: E402
 from unity_agent.validation import check_answer  # noqa: E402
 
-N_EDITOR, N_UNSURE, N_ERRORS = 300, 100, 80
+N_EDITOR, N_UNSURE, N_ERRORS = 300, 40, 80
+# same chunking as Scripts/5_build_rag.py, so training docs look like the docs the app retrieves
+SPLITTER = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100, separators=["\n\n", "\n", ".", " "])
 VERBS = ("Add", "Adjust", "Apply", "Assign", "Attach", "Bake", "Build", "Change", "Configure", "Connect", "Control",
          "Create", "Customize", "Define", "Delete", "Disable", "Display", "Edit", "Enable", "Export", "Find", "Import",
          "Install", "Make", "Manage", "Modify", "Open", "Optimize", "Preview", "Remove", "Rename", "Save", "Select",
@@ -47,6 +55,14 @@ def doc(source, text):
 
 
 # ---------- Manual pages -> Editor steps ----------
+_NEEDS_CONTEXT = re.compile(r"[{};]|</|\bfollowing\b|\bexample\b|\.(cs|uss|uxml)\b|\(\)|#!|chmod|:$", re.I)
+
+
+def stands_alone(ol, steps):
+    """False for tutorial lists: code, files or "the following" that only make sense on the page."""
+    return not ol.find(["pre", "ol", "table"]) and not any(_NEEDS_CONTEXT.search(x) for x in steps)
+
+
 def read_manual(docs_dir):
     pages = []
     for path in sorted(Path(docs_dir).rglob("Manual/**/*.html")):
@@ -54,7 +70,7 @@ def read_manual(docs_dir):
         main = soup.find("div", id="content-wrap") or soup.find("article") or soup.find("main")
         if not main:
             continue
-        for tag in main(["script", "style", "noscript"]):
+        for tag in main(["script", "style", "noscript", "figure", "figcaption", "img"]):
             tag.decompose()
         for tag in main.select("span.tooltiptext, div.breadcrumbs, div.feedback, div.footer"):
             tag.decompose()
@@ -68,9 +84,9 @@ def read_manual(docs_dir):
             head = ol.find_previous(["h1", "h2", "h3"])
             steps = [re.sub(r"\s+([.,:;])", r"\1", re.sub(r"\s+", " ", li.get_text(" ", strip=True)))
                      for li in ol.find_all("li", recursive=False)]
-            if head and 3 <= len(steps) <= 10 and sum(map(len, steps)) <= 1500:
+            if head and 3 <= len(steps) <= 10 and sum(map(len, steps)) <= 1500 and stands_alone(ol, steps):
                 tasks.append((head.get_text(" ", strip=True), steps))
-        pages.append({"name": path.name, "text": text, "tasks": tasks})
+        pages.append({"name": path.name, "chunks": SPLITTER.split_text(main.get_text("\n", strip=True)), "tasks": tasks})
     return pages
 
 
@@ -84,7 +100,19 @@ def as_question(heading):
 def other_pages(pages, name, n, rng):
     """Pages from a different area of the Manual (first few letters of the file name differ)."""
     pool = [p for p in pages if p["name"][:4].lower() != name[:4].lower()]
-    return [doc("Manual/" + p["name"], p["text"]) for p in rng.sample(pool, min(n, len(pool)))]
+    return [doc("Manual/" + p["name"], rng.choice(p["chunks"])) for p in rng.sample(pool, min(n, len(pool)))]
+
+
+def squash(text):
+    return re.sub(r"\s+", "", text)
+
+
+def answer_chunks(chunks, steps):
+    """The real chunks that hold the steps, or [] when some step is missing or they span too many."""
+    keys = [squash(x)[:25] for x in steps]
+    picked = [c for c in chunks if any(k in squash(c) for k in keys)]
+    joined = squash("".join(picked))
+    return picked if len(picked) <= 3 and all(k in joined for k in keys) else []
 
 
 def editor_rows(pages, too_close, key_pages, rng):
@@ -94,14 +122,15 @@ def editor_rows(pages, too_close, key_pages, rng):
             continue
         for heading, steps in page["tasks"]:
             q = as_question(heading)
-            if q and q not in seen and editor_like(q) and not too_close(q):
+            chunks = answer_chunks(page["chunks"], steps)
+            if q and chunks and q not in seen and editor_like(q) and not too_close(q):
                 seen.add(q)
-                found.append((q, steps, page["name"]))
+                found.append((q, steps, page["name"], chunks))
     rng.shuffle(found)
     rows = []
-    for q, steps, name in found[:N_EDITOR]:
+    for q, steps, name, chunks in found[:N_EDITOR]:
         answer = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
-        docs = [doc("Manual/" + name, f"{q[9:-1]}\n{answer}")] + other_pages(pages, name, 3, rng)
+        docs = [doc("Manual/" + name, c) for c in chunks] + other_pages(pages, name, 6 - len(chunks), rng)
         rng.shuffle(docs)                       # the right chunk is not always first
         rows.append(row("editor", build_system(EDITOR_SYSTEM, docs), q, answer))
     unused = [f[0] for f in found[N_EDITOR:]] or [f[0] for f in found]
@@ -109,7 +138,7 @@ def editor_rows(pages, too_close, key_pages, rng):
 
 
 def unsure_rows(pages, questions, found, rng):
-    source = {q: name for q, _, name in found}
+    source = {f[0]: f[2] for f in found}
     replies = ("I am not sure. The documentation I have here does not explain how to {task}. "
                "Check the Unity Manual for that topic before changing your project.",
                "The documentation provided does not cover how to {task}, so I am not sure of the steps. "
@@ -124,6 +153,31 @@ def unsure_rows(pages, questions, found, rng):
 
 
 # ---------- Scripts ----------
+def weak_script(answer):
+    """Why a script should not be taught, or "". Text checks only: it does not prove the rest compiles."""
+    code = code_of(answer)
+    if not code:
+        return "no code found"
+    if re.search(r"async\s+\w+\s+(Update|FixedUpdate|LateUpdate)\s*\(", code):
+        return "async Update"
+    if re.search(r"\.(FirstOrDefault|Where|Select|ToList|ToArray|OrderBy)\s*[(<]", code) and "System.Linq" not in code:
+        return "LINQ without using System.Linq"
+    if re.search(r"//\s*(Handle|Trigger|Update|Add|Implement|Use|Your|TODO)\b[^\n]*\n\s*}", code):
+        return "empty placeholder"
+    if re.search(r"(uses?|using) the new Input System", answer) and "InputSystem" not in code and "InputAction" not in code:
+        return "explanation claims Input System"
+    if any(x.startswith("Tip") for x in check_answer(answer)[1]):
+        return "slow pattern"
+    return ""
+
+
+def close_fence(answer):
+    if answer.count("```") % 2 == 0:
+        return answer
+    head, sep, tail = answer.partition("\n## Why")
+    return head.rstrip() + "\n```\n" + sep + tail
+
+
 def read_scripts(path, too_close):
     out, dropped = [], collections.Counter()
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -134,8 +188,10 @@ def read_scripts(path, too_close):
             dropped["too close to a test question"] += 1
         elif check_answer(m["assistant"])[0]:
             dropped["old API or broken brackets"] += 1
+        elif weak_script(m["assistant"]):
+            dropped[weak_script(m["assistant"])] += 1
         else:
-            out.append((m["user"], m["assistant"]))
+            out.append((m["user"], close_fence(m["assistant"])))
     print("scripts kept:", len(out), "| dropped:", dict(dropped))
     return out
 
@@ -150,7 +206,7 @@ def code_of(answer):
 
 def nice(field):
     name = re.sub(r"^(m_|_)", "", field)
-    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[A-Z][a-z])", " ", name)
     return name[:1].upper() + name[1:]
 
 
@@ -217,7 +273,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scripts", required=True)
     ap.add_argument("--docs", required=True)
-    ap.add_argument("--out", default="train_v2.jsonl")
+    ap.add_argument("--out", default="train_v3.jsonl")
     args = ap.parse_args()
     rng = random.Random(42)
     too_close, key_pages = eval_guard()
